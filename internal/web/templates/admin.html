@@ -1,0 +1,39 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+<p class="note">Development view: no sign-in, local access only.</p>
+
+<section class="outbox">
+  <h2>Outbox</h2>
+  <ul class="counts">
+    <li>Queued <strong>{{index .Outbox "queued"}}</strong></li>
+    <li>Sending <strong>{{index .Outbox "sending"}}</strong></li>
+    <li>Sent <strong>{{index .Outbox "sent"}}</strong></li>
+    <li>Skipped <strong>{{index .Outbox "skipped"}}</strong></li>
+    <li>Failed <strong>{{index .Outbox "failed"}}</strong></li>
+  </ul>
+</section>
+
+{{range .Services}}
+<section class="service">
+  <h2>{{.Detail.When}} · {{.Detail.ServiceName}}</h2>
+  <p class="meta">Team {{.Service.DeaconTeam}} · {{.Service.Status}} ·
+    {{.Confirmed}} confirmed, {{.Unconfirmed}} unconfirmed, {{.Open}} open</p>
+  <table class="lineup">
+    <thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th><th scope="col">Trays</th><th scope="col">Changed</th></tr></thead>
+    <tbody>
+    {{range .Assignments}}
+      <tr class="state-{{.State}}">
+        <td>{{.Position.Code}}</td>
+        <td>{{if .Name}}{{.Name}}{{else}}—{{end}}</td>
+        <td>{{if eq .State "assigned"}}Unconfirmed{{else if eq .State "confirmed"}}Confirmed{{else if eq .State "open"}}Open{{else}}Cancelled{{end}}</td>
+        <td>{{.Position.Bread}}B / {{.Position.Wine}}W</td>
+        <td class="small">{{.UpdatedAt}} by {{.UpdatedBy}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{else}}
+<p>No upcoming services. Run <code>lineup generate YYYY-MM-DD</code>.</p>
+{{end}}
+{{end}}

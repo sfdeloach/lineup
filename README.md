@@ -37,7 +37,42 @@ for the reasons behind each choice.
 
 ## Development
 
-Setup instructions will be added as the first working version is built.
+Requires Go (see `go.mod`) and, for email, Docker to run
+[Mailpit](https://mailpit.axllent.org), a local test mailbox.
+
+### Run it locally
+
+This runs one communion Sunday end to end with invented officers. Email
+goes to Mailpit; nothing leaves your machine.
+
+```sh
+docker run -d --rm --name lineup-mailpit \
+  -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
+
+go run ./cmd/lineup seed                 # invented officers from testdata/seed.json
+go run ./cmd/lineup generate 2027-01-03  # both morning services, Team A roster
+go run ./cmd/lineup publish 2027-01-03   # queue one email per assigned man
+go run ./cmd/lineup serve                # web pages + email delivery
+```
+
+- Mailpit: <http://localhost:8025>. Open an email and follow its confirm
+  or release link.
+- Lineups: <http://127.0.0.1:8080/admin>. This is a development view with
+  no sign-in, reachable only from this machine.
+
+The database is `lineup.db` in the current directory (git-ignored). Delete
+it to start over. Run `go run ./cmd/lineup help` for commands and the
+`LINEUP_*` settings.
+
+### Tests
+
+```sh
+go test ./...
+# Also send a real message to Mailpit:
+LINEUP_MAILPIT=localhost:1025 LINEUP_MAILPIT_API=http://localhost:8025 go test ./internal/outbox -run Mailpit
+```
+
+### Pre-commit hook
 
 After cloning, turn on the tracked pre-commit hook, which runs
 [gitleaks](https://github.com/gitleaks/gitleaks) on every commit using

@@ -1,0 +1,27 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Title}} · Lineup</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="site"><span class="brand">Lineup</span> <span class="sub">Communion serving</span></header>
+<main>
+{{template "content" .}}
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "detail"}}{{with .}}
+<dl class="detail">
+  {{if .To.Name}}<div><dt>Officer</dt><dd>{{.To.Name}}</dd></div>{{end}}
+  {{if .Service.Date}}<div><dt>When</dt><dd>{{.When}} ({{.ServiceName}})</dd></div>{{end}}
+  <div><dt>Position</dt><dd>{{.PositionName}} ({{.Position.Code}})</dd></div>
+  <div><dt>Trays</dt><dd>{{.Trays}}</dd></div>
+</dl>
+{{end}}{{end}}

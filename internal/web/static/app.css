@@ -1,0 +1,31 @@
+/* Large type and tap targets for phones (NFR-2). Colors meet WCAG AA contrast. */
+:root { --ink: #1a1a1a; --muted: #4a4a4a; --line: #cfcfcf; --ok: #1d5c3a; --warn: #8a1c1c; --bg: #ffffff; }
+* { box-sizing: border-box; }
+html { font-size: 112.5%; }
+body { margin: 0; font-family: Georgia, "Times New Roman", serif; line-height: 1.5; color: var(--ink); background: var(--bg); }
+header.site { padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); }
+.brand { font-weight: bold; }
+.sub { color: var(--muted); }
+main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0.5rem 0 1rem; }
+h1.ok { color: var(--ok); }
+h1.warn { color: var(--warn); }
+h2 { font-size: 1.25rem; margin: 1.5rem 0 0.5rem; }
+a { color: #0b4f8a; }
+.detail { margin: 0 0 1.25rem; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+.detail div { display: flex; gap: 1rem; padding: 0.2rem 0; }
+.detail dt { min-width: 5.5rem; font-weight: bold; }
+.detail dd { margin: 0; }
+.button { display: block; width: 100%; min-height: 3.25rem; margin: 1rem 0; padding: 0.75rem 1rem;
+  font: inherit; font-size: 1.25rem; border-radius: 8px; cursor: pointer; }
+.button.confirm { background: var(--ok); color: #fff; border: 2px solid var(--ok); }
+.button.release { background: #fff; color: var(--warn); border: 2px solid var(--warn); }
+.button:focus-visible, a:focus-visible { outline: 3px solid #0b4f8a; outline-offset: 2px; }
+.note, .meta, .small { color: var(--muted); }
+.small { font-size: 0.8rem; }
+.counts { display: flex; flex-wrap: wrap; gap: 1.25rem; list-style: none; padding: 0; margin: 0; }
+table.lineup { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+table.lineup th, table.lineup td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
+tr.state-open td { background: #fdf1f1; }
+tr.state-confirmed td:nth-child(3) { color: var(--ok); font-weight: bold; }
+tr.state-open td:nth-child(3) { color: var(--warn); font-weight: bold; }

@@ -1,0 +1,6 @@
+{{define "content"}}
+<h1 class="{{.Tone}}">{{.Heading}}</h1>
+<p>{{.Body}}</p>
+{{template "detail" .Detail}}
+{{with .Detail}}{{if .Position.Code}}<p><a href="/guide/{{.Position.Code}}">Position guide for {{.PositionName}}</a></p>{{end}}{{end}}
+{{end}}
