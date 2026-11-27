@@ -1,0 +1,111 @@
+{
+  "officers": [
+    {"name": "Pastor Allen",    "office": "TE", "email": "pastor.allen@example.org"},
+    {"name": "Pastor Brooks",   "office": "TE", "email": "pastor.brooks@example.org"},
+    {"name": "Pastor Carter",   "office": "TE", "email": "pastor.carter@example.org"},
+    {"name": "Pastor Dixon",    "office": "TE", "email": "pastor.dixon@example.org"},
+
+    {"name": "Elder Able",      "office": "RE", "email": "elder.able@example.org"},
+    {"name": "Elder Archer",    "office": "RE", "email": "elder.archer@example.org"},
+    {"name": "Elder Bishop",    "office": "RE", "email": "elder.bishop@example.org"},
+    {"name": "Elder Chandler",  "office": "RE", "email": "elder.chandler@example.org"},
+    {"name": "Elder Dawson",    "office": "RE", "email": "elder.dawson@example.org"},
+    {"name": "Elder Ellis",     "office": "RE", "email": "elder.ellis@example.org"},
+    {"name": "Elder Fletcher",  "office": "RE", "email": "elder.fletcher@example.org"},
+    {"name": "Elder Garrett",   "office": "RE", "email": "elder.garrett@example.org"},
+    {"name": "Elder Hale",      "office": "RE", "email": "elder.hale@example.org"},
+    {"name": "Elder Irwin",     "office": "RE", "email": "elder.irwin@example.org"},
+    {"name": "Elder Jennings",  "office": "RE", "email": "elder.jennings@example.org"},
+    {"name": "Elder Keller",    "office": "RE", "email": "elder.keller@example.org"},
+    {"name": "Elder Lowell",    "office": "RE", "email": "elder.lowell@example.org"},
+
+    {"name": "Deacon Baker",    "office": "DEACON", "team": "A", "email": "deacon.baker@example.org"},
+    {"name": "Deacon Barlow",   "office": "DEACON", "team": "A", "email": "deacon.barlow@example.org"},
+    {"name": "Deacon Cole",     "office": "DEACON", "team": "A", "email": "deacon.cole@example.org"},
+    {"name": "Deacon Crane",    "office": "DEACON", "team": "A", "email": "deacon.crane@example.org"},
+    {"name": "Deacon Drake",    "office": "DEACON", "team": "A", "email": "deacon.drake@example.org"},
+    {"name": "Deacon Emery",    "office": "DEACON", "team": "A", "email": "deacon.emery@example.org"},
+    {"name": "Deacon Fisher",   "office": "DEACON", "team": "A", "email": "deacon.fisher@example.org"},
+    {"name": "Deacon Grant",    "office": "DEACON", "team": "A", "email": "deacon.grant@example.org"},
+    {"name": "Deacon Hayes",    "office": "DEACON", "team": "A", "email": "deacon.hayes@example.org"},
+    {"name": "Deacon Ingram",   "office": "DEACON", "team": "A", "email": "deacon.ingram@example.org"},
+    {"name": "Deacon Jarvis",   "office": "DEACON", "team": "A", "email": "deacon.jarvis@example.org"},
+    {"name": "Deacon Knox",     "office": "DEACON", "team": "A", "email": "deacon.knox@example.org"},
+    {"name": "Deacon Lane",     "office": "DEACON", "team": "A", "email": "deacon.lane@example.org"},
+    {"name": "Deacon Mercer",   "office": "DEACON", "team": "A", "email": "deacon.mercer@example.org"},
+    {"name": "Deacon Nash",     "office": "DEACON", "team": "A", "email": "deacon.nash@example.org", "active": false},
+
+    {"name": "Deacon Norris",   "office": "DEACON", "team": "B", "email": "deacon.norris@example.org"},
+    {"name": "Deacon Oakley",   "office": "DEACON", "team": "B", "email": "deacon.oakley@example.org"},
+    {"name": "Deacon Parker",   "office": "DEACON", "team": "B", "email": "deacon.parker@example.org"},
+    {"name": "Deacon Quinn",    "office": "DEACON", "team": "B", "email": "deacon.quinn@example.org"},
+    {"name": "Deacon Reed",     "office": "DEACON", "team": "B", "email": "deacon.reed@example.org"},
+    {"name": "Deacon Sawyer",   "office": "DEACON", "team": "B", "email": "deacon.sawyer@example.org"},
+    {"name": "Deacon Talbot",   "office": "DEACON", "team": "B", "email": "deacon.talbot@example.org"},
+    {"name": "Deacon Upton",    "office": "DEACON", "team": "B", "email": "deacon.upton@example.org"},
+    {"name": "Deacon Vance",    "office": "DEACON", "team": "B", "email": "deacon.vance@example.org"},
+    {"name": "Deacon Walsh",    "office": "DEACON", "team": "B", "email": "deacon.walsh@example.org"},
+    {"name": "Deacon Yates",    "office": "DEACON", "team": "B", "email": "deacon.yates@example.org"},
+    {"name": "Deacon Young",    "office": "DEACON", "team": "B", "email": "deacon.young@example.org"},
+    {"name": "Deacon Zeller",   "office": "DEACON", "team": "B", "email": "deacon.zeller@example.org"},
+    {"name": "Deacon Monroe",   "office": "DEACON", "team": "B", "email": "deacon.monroe@example.org"}
+  ],
+
+  "homes": {
+    "Elder Able":     "L1",
+    "Elder Archer":   "W1",
+    "Elder Bishop":   "L2",
+    "Elder Chandler": "W2",
+    "Elder Dawson":   "L3",
+    "Elder Ellis":    "W3",
+    "Elder Fletcher": "L4",
+    "Elder Garrett":  "W4",
+    "Elder Hale":     "L5",
+    "Elder Irwin":    "W5",
+    "Elder Jennings": "L6",
+    "Elder Keller":   "W6",
+    "Elder Lowell":   "L7"
+  },
+
+  "rosters": {
+    "A": {
+      "1": {
+        "W7":  "Deacon Baker",
+        "L8":  "Deacon Barlow",
+        "W8":  "Deacon Cole",
+        "L9":  "Deacon Crane",
+        "W9":  "Deacon Drake",
+        "L10": "Deacon Emery",
+        "W10": "Deacon Fisher"
+      },
+      "2": {
+        "W7":  "Deacon Grant",
+        "L8":  "Deacon Hayes",
+        "W8":  "Deacon Ingram",
+        "L9":  "Deacon Jarvis",
+        "W9":  "Deacon Knox",
+        "L10": "Deacon Lane"
+      }
+    },
+    "B": {
+      "1": {
+        "W7":  "Deacon Norris",
+        "L8":  "Deacon Oakley",
+        "W8":  "Deacon Parker",
+        "L9":  "Deacon Quinn",
+        "W9":  "Deacon Reed",
+        "L10": "Deacon Sawyer",
+        "W10": "Deacon Talbot"
+      },
+      "2": {
+        "W7":  "Deacon Upton",
+        "L8":  "Deacon Vance",
+        "W8":  "Deacon Walsh",
+        "L9":  "Deacon Yates",
+        "W9":  "Deacon Young",
+        "L10": "Deacon Zeller",
+        "W10": "Deacon Monroe"
+      }
+    }
+  }
+}
