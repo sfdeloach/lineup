@@ -1,0 +1,51 @@
+# --- Build output ---
+/lineup
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+
+# --- Go workspace (local only) ---
+go.work
+go.work.sum
+
+# --- Databases (SQLite and its WAL/SHM side files) ---
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+
+# --- Secrets and local config ---
+.env
+.env.*
+!.env.example
+*.local.*
+*.pem
+*.key
+*.p12
+id_rsa*
+id_ed25519*
+age-key*.txt
+*.age
+
+# --- Backups, exports, fallback packets ---
+/backups/
+/exports/
+/packets/
+*.xlsx
+*.bak
+
+# --- Local dev tools ---
+/tmp/
+/.mailpit/
+*.log
+
+# --- Editors and OS ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
