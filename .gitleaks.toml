@@ -1,0 +1,34 @@
+# Gitleaks configuration for Lineup.
+# Default secret rules, plus personal-data rules for NFR-14: this public
+# repository must never contain real email addresses or phone numbers.
+# Fixtures use example.org / example.com addresses and 555-01xx numbers.
+
+title = "Lineup"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "personal-email"
+description = "Email address (NFR-14). Use @example.org in fixtures."
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
+keywords = ["@"]
+
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''@example\.(?:org|com|net)$''',
+  '''@[A-Za-z0-9.-]+\.(?:invalid|test|localhost)$''',
+  '''^noreply@anthropic\.com$''',
+]
+
+[[rules]]
+id = "personal-phone"
+description = "North American phone number (NFR-14). Use 555-01xx numbers in fixtures."
+regex = '''(?:\+1[2-9]\d{2}[2-9]\d{6}\b|\(?\b[2-9]\d{2}\)?[ .-][2-9]\d{2}[ .-]\d{4}\b)'''
+
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''555[ .-]?01\d{2}$''',
+]

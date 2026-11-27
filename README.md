@@ -39,6 +39,15 @@ for the reasons behind each choice.
 
 Setup instructions will be added as the first working version is built.
 
+After cloning, turn on the tracked pre-commit hook, which runs
+[gitleaks](https://github.com/gitleaks/gitleaks) on every commit using
+the rules in `.gitleaks.toml` (secrets, plus email addresses and phone
+numbers):
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## Privacy and security
 
 This repository is public. It must never contain personal data or secrets:

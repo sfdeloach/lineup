@@ -2,7 +2,7 @@
 
 Decided: 2026-11-27, by the Church Administrator. Status: **accepted**.
 
-Companion to `SPEC.md` and `REQUIREMENTS.md`.
+Companion to [`SPEC.md`](../SPEC.md) and [`REQUIREMENTS.md`](../REQUIREMENTS.md).
 
 > **Public document.** Account details, the people who hold emergency access, and other continuity arrangements are kept privately by the church and must never be committed to this repository.
 
@@ -10,18 +10,18 @@ Companion to `SPEC.md` and `REQUIREMENTS.md`.
 
 ## 1. Summary
 
-| Area | Decision |
-|---|---|
-| Solution | **Build our own.** Planning Center Services and Breeze rejected. |
-| Messaging | **Email only.** Texting deferred to Later; the design keeps it easy to add. |
-| Post-deadline releases | Email to the administrator and day-of lead, plus a prompt to phone the day-of lead. |
-| Administrators | One at launch; more can be added without code changes. |
-| Continuity | If Lineup can't be maintained, the church reverts to its email process using a fallback packet that Lineup keeps current outside itself. |
-| Email delivery | Amazon SES, from a church role address. |
-| Hosting | AWS Lightsail Micro (1 GB, $7/month) in a church-owned AWS account. |
-| Stack | Go (standard library), html/template, HTMX, SQLite, Caddy, systemd. |
-| Code | This public repository. MIT license, copyright Saint Andrew's Chapel. |
-| Running cost | About $7–8/month against a $25 limit. |
+| Area                   | Decision                                                                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Solution               | **Build our own.** Planning Center Services and Breeze rejected.                                                                         |
+| Messaging              | **Email only.** Texting deferred to Later; the design keeps it easy to add.                                                              |
+| Post-deadline releases | Email to the administrator and day-of lead, plus a prompt to phone the day-of lead.                                                      |
+| Administrators         | One at launch; more can be added without code changes.                                                                                   |
+| Continuity             | If Lineup can't be maintained, the church reverts to its email process using a fallback packet that Lineup keeps current outside itself. |
+| Email delivery         | Amazon SES, from a church role address.                                                                                                  |
+| Hosting                | AWS Lightsail Micro (1 GB, $7/month) in a church-owned AWS account.                                                                      |
+| Stack                  | Go (standard library), html/template, HTMX, SQLite, Caddy, systemd.                                                                      |
+| Code                   | This public repository. MIT license, copyright Saint Andrew's Chapel.                                                                    |
+| Running cost           | About $7–8/month against a $25 limit.                                                                                                    |
 
 ---
 
@@ -29,12 +29,12 @@ Companion to `SPEC.md` and `REQUIREMENTS.md`.
 
 Scored against the 94 Musts in the Stage 3 requirements, from vendor documentation and pricing checked in November 2026 (not a trial).
 
-| | Build | Planning Center Services | Breeze |
-|---|---|---|---|
-| Musts not met | 0 (by design) | about 21 | about 28 |
-| Monthly cost | about $7–8 | about $32, over the limit | no additional cost (existing subscription) |
-| Key gaps | Upkeep and continuity fall on one person | No timed, tiered release; no editable rotation order; no dependable automated texting; no control of retention; can't scope message links | Officer data would live in a member database the church may leave; no tiered release, rotation, or link scoping |
-| Strengths | Meets the defining Musts: tiered release, rotation, scoped links, 30-day deletion | Strongest on security and continuity; vendor-run | Already paid for; texting included |
+|               | Build                                                                             | Planning Center Services                                                                                                                  | Breeze                                                                                                          |
+| ------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Musts not met | 0 (by design)                                                                     | about 21                                                                                                                                  | about 28                                                                                                        |
+| Monthly cost  | about $7–8                                                                        | about $32, over the limit                                                                                                                 | no additional cost (existing subscription)                                                                      |
+| Key gaps      | Upkeep and continuity fall on one person                                          | No timed, tiered release; no editable rotation order; no dependable automated texting; no control of retention; can't scope message links | Officer data would live in a member database the church may leave; no tiered release, rotation, or link scoping |
+| Strengths     | Meets the defining Musts: tiered release, rotation, scoped links, 30-day deletion | Strongest on security and continuity; vendor-run                                                                                          | Already paid for; texting included                                                                              |
 
 **Why build:** it is the only option that meets the Musts that define Lineup, it fits the budget, and it keeps officer data independent of any member database.
 
@@ -71,21 +71,21 @@ Today's process is almost entirely email. Texting's setup friction (carrier regi
 
 ## 5. Stack
 
-| Layer | Choice | Reason | Rejected |
-|---|---|---|---|
-| Language | Go | Standard library covers HTTP, escaped templates and crypto; one static binary; compatibility promise keeps upkeep low | Python/Django (runner-up), Rust, Node, Java |
-| Web | Standard library routing, `html/template`, HTMX bundled in the binary | No JavaScript build step, few dependencies, easier handoff | Chi + Templ |
-| Database | SQLite in WAL mode, pure-Go driver, migrations embedded | One file, simple backups, transactions make "first claim wins" (CRC-8) straightforward, no database server | Postgres, Redis |
-| Scheduled jobs | In-process scheduler over a jobs/outbox table with unique send keys; catches up after downtime; time-zone data embedded | NFR-7, CAL-7 | cron |
-| Proxy and TLS | Caddy | Renews certificates on its own | Nginx + certbot |
-| Process | systemd service | Fewest moving parts for one Go binary | Docker Compose (narrowly); Lightsail container service (no persistent disk) |
-| Hosting | AWS Lightsail Micro: 1 GB, 2 vCPU, 40 GB disk, Ubuntu LTS | One account for server, email and backups; flat pricing | DigitalOcean, EC2, Hetzner |
-| Email | Amazon SES with DKIM and a custom MAIL FROM subdomain | Pennies a month; bounce reports built in | Microsoft 365 Graph, Postmark, Resend |
-| Sign-in | Single-use emailed sign-in links; per-action tokens (hashed at rest, single-use, scoped, expiring, revocable); changes only on a form submission, never on opening a link; administrator TOTP with recovery codes | ACC-4, ACC-5, ACC-6; email scanners that pre-open links can't release positions | SMS codes; passkeys (Later) |
-| Backups | Nightly SQLite snapshot (`VACUUM INTO`), encrypted with `age`, stored in S3 in a second region, auto-deleted after 30 days; quarterly restore test | NFR-3, REC-2, REC-3 | Provider snapshots |
-| Monitoring | Outside heartbeat check for scheduled jobs and backups, plus server alarms and job-failure emails | NFR-10 | Server alarms alone |
-| CI | GitHub Actions: tests, `go vet`, `govulncheck`; Dependabot; gitleaks; secret scanning with push protection | NFR-14 | — |
-| Deploy | Script run from the administrator's machine. No deploy credentials stored in GitHub. | Keeps server credentials out of the repository host | Deploying from Actions |
+| Layer          | Choice                                                                                                                                                                                                            | Reason                                                                                                                | Rejected                                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Language       | Go                                                                                                                                                                                                                | Standard library covers HTTP, escaped templates and crypto; one static binary; compatibility promise keeps upkeep low | Python/Django (runner-up), Rust, Node, Java                                 |
+| Web            | Standard library routing, `html/template`, HTMX bundled in the binary                                                                                                                                             | No JavaScript build step, few dependencies, easier handoff                                                            | Chi + Templ                                                                 |
+| Database       | SQLite in WAL mode, pure-Go driver, migrations embedded                                                                                                                                                           | One file, simple backups, transactions make "first claim wins" (CRC-8) straightforward, no database server            | Postgres, Redis                                                             |
+| Scheduled jobs | In-process scheduler over a jobs/outbox table with unique send keys; catches up after downtime; time-zone data embedded                                                                                           | NFR-7, CAL-7                                                                                                          | cron                                                                        |
+| Proxy and TLS  | Caddy                                                                                                                                                                                                             | Renews certificates on its own                                                                                        | Nginx + certbot                                                             |
+| Process        | systemd service                                                                                                                                                                                                   | Fewest moving parts for one Go binary                                                                                 | Docker Compose (narrowly); Lightsail container service (no persistent disk) |
+| Hosting        | AWS Lightsail Micro: 1 GB, 2 vCPU, 40 GB disk, Ubuntu LTS                                                                                                                                                         | One account for server, email and backups; flat pricing                                                               | DigitalOcean, EC2, Hetzner                                                  |
+| Email          | Amazon SES with DKIM and a custom MAIL FROM subdomain                                                                                                                                                             | Pennies a month; bounce reports built in                                                                              | Microsoft 365 Graph, Postmark, Resend                                       |
+| Sign-in        | Single-use emailed sign-in links; per-action tokens (hashed at rest, single-use, scoped, expiring, revocable); changes only on a form submission, never on opening a link; administrator TOTP with recovery codes | ACC-4, ACC-5, ACC-6; email scanners that pre-open links can't release positions                                       | SMS codes; passkeys (Later)                                                 |
+| Backups        | Nightly SQLite snapshot (`VACUUM INTO`), encrypted with `age`, stored in S3 in a second region, auto-deleted after 30 days; quarterly restore test                                                                | NFR-3, REC-2, REC-3                                                                                                   | Provider snapshots                                                          |
+| Monitoring     | Outside heartbeat check for scheduled jobs and backups, plus server alarms and job-failure emails                                                                                                                 | NFR-10                                                                                                                | Server alarms alone                                                         |
+| CI             | GitHub Actions: tests, `go vet`, `govulncheck`; Dependabot; gitleaks; secret scanning with push protection                                                                                                        | NFR-14                                                                                                                | —                                                                           |
+| Deploy         | Script run from the administrator's machine. No deploy credentials stored in GitHub.                                                                                                                              | Keeps server credentials out of the repository host                                                                   | Deploying from Actions                                                      |
 
 ---
 
@@ -102,13 +102,13 @@ Today's process is almost entirely email. Texting's setup friction (carrier regi
 
 ## 7. Running cost (checked November 2026)
 
-| Item | Monthly |
-|---|---|
-| Lightsail Micro (1 GB, IPv4 included) | $7.00 |
-| Amazon SES (about 500 emails) | under $0.10 |
-| S3 backup storage | pennies |
-| Heartbeat monitoring | $0 (free tier) |
-| **Total** | **about $7–8** |
+| Item                                  | Monthly        |
+| ------------------------------------- | -------------- |
+| Lightsail Micro (1 GB, IPv4 included) | $7.00          |
+| Amazon SES (about 500 emails)         | under $0.10    |
+| S3 backup storage                     | pennies        |
+| Heartbeat monitoring                  | $0 (free tier) |
+| **Total**                             | **about $7–8** |
 
 ---
 

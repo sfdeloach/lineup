@@ -30,13 +30,26 @@ id_rsa*
 id_ed25519*
 age-key*.txt
 *.age
+*.crt
+*recovery-codes*
 
 # --- Backups, exports, fallback packets ---
 /backups/
 /exports/
 /packets/
 *.xlsx
+*.ods
+*.csv
+*.pdf
 *.bak
+*.dump
+*.zip
+*.tar
+*.tar.*
+*.tgz
+# SQL dumps are ignored; embedded schema migrations are not.
+*.sql
+!internal/db/migrations/*.sql
 
 # --- Local dev tools ---
 /tmp/

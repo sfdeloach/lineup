@@ -5,8 +5,9 @@
 Working name: **Lineup**. Owner: the Church Administrator, Saint Andrew's Chapel (SAC), Sanford, Florida.
 
 Companion documents in this repository:
-- `REQUIREMENTS.md` — numbered, testable requirements.
-- `DECISIONS.md` — Stage 4 decision record: solution choice and stack.
+
+- [`REQUIREMENTS.md`](REQUIREMENTS.md) — numbered, testable requirements.
+- [`decisions/0001-stage-4-solution-and-stack.md`](decisions/0001-stage-4-solution-and-stack.md) — Stage 4 decision record: solution choice and stack.
 
 > **Public document.** This version refers to people by role only. Personal names, contact details, account details and continuity arrangements are kept privately by the church and must never be committed to this repository.
 
@@ -157,19 +158,19 @@ Communication today is almost entirely email, with an occasional phone call.
   - If no RE is available, the administrator may assign a deacon to an evening position as a manual override.
 - **Schedule for a Sunday service:**
 
-  | When                      | What happens                                                         |
-  | ------------------------- | -------------------------------------------------------------------- |
-  | 10 days before            | Lineup published                                                     |
-  | 4 days before (Wednesday) | Reminder to anyone unconfirmed                                       |
+  | When                      | What happens                                                                        |
+  | ------------------------- | ----------------------------------------------------------------------------------- |
+  | 10 days before            | Lineup published                                                                    |
+  | 4 days before (Wednesday) | Reminder to anyone unconfirmed                                                      |
   | 2 days before (Friday)    | Confirmation deadline; lineup frozen; anything unresolved goes to the administrator |
-  | Day of                    | Day-of lead uses the check-in view and the standby list              |
-
+  | Day of                    | Day-of lead uses the check-in view and the standby list                             |
   - The same offsets apply to services on other days, such as Maundy Thursday.
+
 - **Records:** the lineup freezes at the Friday deadline (changes after that by the administrator or day-of lead only, logged). The frozen lineup is deleted 30 days after the service. Check-in marks are deleted after the day of the service. Only the evening rotation order is kept permanently. No attendance, lateness, or no-show records. Fallback-packet copies older than 30 days are deleted.
-- **Communication:** **email only**, every message individually addressed, from a church role address. Text messaging is deferred; the design keeps it easy to add (see `DECISIONS.md`). Tap-to-call and tap-to-text buttons open the user's own phone apps; they are not system texting.
+- **Communication:** **email only**, every message individually addressed, from a church role address. Text messaging is deferred; the design keeps it easy to add (see the [Stage 4 decision record](decisions/0001-stage-4-solution-and-stack.md)). Tap-to-call and tap-to-text buttons open the user's own phone apps; they are not system texting.
 - **Continuity:** if Lineup cannot be maintained, SAC reverts to the email process in §1.5. Lineup keeps a **fallback packet** current outside itself (officers with contacts, both base rosters, upcoming lineups, the rotation order), delivered to a restricted church mailbox, with copies older than 30 days deleted. The church keeps its account and break-glass arrangements privately.
 - **Budget:** running costs of **$25 per month or less**; projected about $7–8.
-- **Solution and stack:** build our own. Go, SQLite, Caddy and systemd on AWS Lightsail; email through Amazon SES. See `DECISIONS.md`.
+- **Solution and stack:** build our own. Go, SQLite, Caddy and systemd on AWS Lightsail; email through Amazon SES. See the [Stage 4 decision record](decisions/0001-stage-4-solution-and-stack.md).
 - **Code:** this public repository, MIT license, copyright Saint Andrew's Chapel. No personal data or secrets in the repository (NFR-14).
 
 ## 6. Out of scope (for now)
