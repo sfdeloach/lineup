@@ -1,0 +1,189 @@
+# Lineup — Communion Server Coordination
+
+## Current State, Problem Definition, and Decisions (Last updated: 2026-11-27, after Stage 4)
+
+Working name: **Lineup**. Owner: the Church Administrator, Saint Andrew's Chapel (SAC), Sanford, Florida.
+
+Companion documents in this repository:
+- `REQUIREMENTS.md` — numbered, testable requirements.
+- `DECISIONS.md` — Stage 4 decision record: solution choice and stack.
+
+> **Public document.** This version refers to people by role only. Personal names, contact details, account details and continuity arrangements are kept privately by the church and must never be committed to this repository.
+
+---
+
+## 1. Current state
+
+### 1.1 Calendar
+
+- Default pattern:
+  - 1st Sunday: morning communion at both services.
+  - 3rd Sunday: evening communion.
+  - Maundy Thursday (Thursday of Holy Week): evening service, run in the **morning format**.
+- Known exceptions:
+  - Christmas can move the evening communion.
+  - Easter can move the morning communion.
+  - If Ligonier Sunday falls on the 1st Sunday, morning communion moves to the 2nd Sunday; evening typically stays on the 3rd Sunday.
+- Requirement: default rule plus manual override for any single date (add, move, cancel).
+
+### 1.2 Officers
+
+- About 45 active officers: 4 teaching elders (TE, also referred to as pastors), 13 ruling elders (RE), about 28 deacons.
+- Only active officers may serve. No retired officers or other men.
+- Deacons are split into **Team A** (always odd months) and **Team B** (always even months), each with a team leader. The deacons run their own duty system.
+- On-duty deacons are preferred for morning communion; an off-duty deacon may fill in.
+
+### 1.3 Morning format (1st Sunday, both services; Maundy Thursday)
+
+- 20 positions: numbers 1–10, each on Lakeside (L) and Wayside (W). "Lakeside" and "Wayside" are preferred over "left" and "right", which are relative to the direction you're facing.
+- Tray counts are fixed by position number and are the same on both sides:
+
+  | Position | Bread / Wine |
+  | -------- | ------------ |
+  | 1–2      | 1B / 2W      |
+  | 3–5      | 1B / 1W      |
+  | 6–9      | 2B / 2W      |
+  | 10       | 1B / 1W      |
+
+- **Serving sequence, positions 1–9 (a "stack" of 18 men):**
+  1. 18 men line up at the back of the sanctuary.
+  2. **Bread:** process forward and receive bread trays from the TEs (including the preacher, who comes down from the pulpit). Serve assigned sections. Return to the back and stack empty trays on the rear tables.
+  3. Form up without trays, process forward, and sit in the reserved front rows. The congregation partakes of the bread together; the TEs serve the bread to the servers.
+  4. **Wine:** stand and receive wine trays from the TEs. Serve assigned sections. Return to the back and stack empty trays.
+  5. Form up without trays, process forward, and sit in the reserved front rows. The TEs serve the wine to the servers.
+  6. Remain seated at the front until the end of the service.
+- **Position 10 (the cry room position, Lakeside and Wayside):**
+  - Does **not** process with the stack; stationed at the rear corners near the tray tables.
+  - Serves the cry rooms (two total, one each side), the audio and sound booths (Lakeside only), and the seating along the wall aisle (one each side).
+  - Keeps backup trays in case positions 1–9 need them (a dropped tray, or running out in a high-attendance service).
+  - Helps the 18 stack their trays after the bread and again after the wine.
+- **Who serves:** any active RE or deacon, in any mix. Pastors (TEs) hand out trays and serve the servers, but do not serve the congregation (this differs from the evening format).
+- **Base rosters:** there are **two base rosters**, one for Team A months and one for Team B months, each with a 1st-service and a 2nd-service list. Every RE is expected to serve both morning services and has **one permanent home position**, which appears in both base rosters. Sunday School conflicts are handled as standing unavailability, not as roster differences. Deacons' positions are set per roster.
+- **Existing instructions:** the map currently in use refers to specific men by name; the instructions must be rewritten by position number.
+
+### 1.4 Evening format (3rd Sunday)
+
+- 6 serving positions, unnumbered: **transept, side, center** on each side (Lakeside and Wayside). There is no existing map.
+- Transept duties:
+  - Wayside transept also serves the organist.
+  - Lakeside transept also serves the pastor in the pulpit.
+- **Lakeside:** TEs who are present, except the preacher, who stays in the pulpit (unlike the morning format, where the preaching pastor assists); REs fill any remaining spots. Usually at least 1 RE; more if a pastor is absent.
+- **Wayside:** REs.
+- When a guest preaches, the senior pastor does not participate in the liturgy, so normally no more than three TEs are available. If more TEs are present than Lakeside spots, the administrator decides by hand.
+- Deacons serve only as a last resort (not enough REs attend to fill the positions).
+- **The preaching schedule is unpredictable** and sometimes changes the week of the service; it must be entered by hand.
+- **2 deacon assistants** (one per side), chosen by the on-duty evening deacons among themselves (typically four deacons are on duty per evening service).
+
+### 1.5 How it's done today
+
+A ruling elder coordinates serving:
+
+1. One to two weeks before a service, he emails about 40 officers, typing the recipient list by hand.
+2. He attaches a Word document: the "Primary" base roster, a list of replacements, and the full roster for each service, with open positions marked "??????". Revisions go out as "2nd Pass," "4th Pass," and so on.
+3. He also attaches a PDF map with names printed on the positions.
+4. Everyone is assumed to be serving and must reply if he can't.
+5. A reply-all thread follows. He fills openings and re-sends, sometimes up to the night before.
+6. On Sunday, he is the point person and checks men in.
+
+The pastoral assistants are copied to keep the pastors informed. They are not officers and may not serve Communion.
+
+Communication today is almost entirely email, with an occasional phone call.
+
+### 1.6 Pain points
+
+- **Single point of failure:** one man, his inbox, and his files.
+- **Reply-all chaos** across about 40 recipients.
+- **Version confusion:** file names and dates don't match the contents.
+- **Instructions and the map are tied to names:** they break on every substitution and still show resigned officers.
+- **Fill-ins arrive unprepared:** they don't know their trays, sections, or sequence.
+- **No confirmation:** dropouts surface minutes before the service, and deacons are recruited during the sermon.
+- **Contact data is scattered** across several systems and personal lists.
+- **The evening rotation is unbalanced:** fixed two-month blocks repeat the same months every year.
+
+---
+
+## 2. Problem statement
+
+> Communion serving at SAC depends on one elder coordinating about 45 officers through reply-all email and hand-edited documents. Positions get filled late or not at all, substitutes arrive unsure of their duties, and the whole process is at risk of breaking down when the coordinator steps away. SAC needs one dependable way to publish each service's lineup, let officers confirm, release, or claim positions themselves, give every server clear instructions for his position, and keep the evening rotation fair. All of this should be maintainable by the Church Administrator with minimal effort each month.
+
+## 3. Success criteria
+
+1. **Coverage:** all positions confirmed by the deadline for at least 90% of services. No recruiting during the sermon.
+2. **No reply-all:** officers release and claim positions themselves; the administrator handles exceptions only.
+3. **One source of truth:** everyone authorized sees the same current lineup.
+4. **Prepared servers:** every server can see his position, trays, sections, and steps, written by position rather than by name.
+5. **Light admin load:** under 30 minutes a month of routine work.
+6. **Fair evening rotation:** REs serve in rotation; no available RE serves twice before every other available RE has served once.
+7. **Low friction:** confirming or releasing takes under 30 seconds on a phone, with no password to remember.
+8. **Continuity:** someone else can run it from a one-page runbook, and if Lineup cannot be maintained, any elder can revert to the email process using the fallback packet.
+
+## 4. Roles
+
+- **Administrator** (the Church Administrator):
+  - Maintains officers, base rosters, calendar and overrides, position guides, evening preacher and pastor availability, and the evening rotation order.
+  - Can act on behalf of anyone and override anything.
+  - **One administrator at launch.** More can be added later without code changes: roles are data, and the last administrator can't be removed.
+- **Officer:**
+  - Confirms, releases, and claims positions; volunteers for standby; sees his position guide and the full lineup with fill status.
+  - Deacons see, confirm, release, claim, and volunteer for morning services only. They do not use the application for evening services, except a deacon the administrator assigns to an evening position, who sees that service only.
+- **Pastor (TE):** sees the lineup; the administrator enters his evening availability.
+- **Viewer** (pastoral assistants): read-only lineup; receives the published and frozen lineup.
+- **Day-of lead:** a default man, changeable for any service. Has a check-in view and the standby list.
+
+## 5. Decisions
+
+- **Officer record:** office (TE, RE, or deacon); team (A or B) for deacons only. **Lineup keeps its own officer list, maintained by the administrator, with no dependency on any outside member database.**
+- **Morning lineups** are generated from the base roster for the deacon team on duty that month (odd months → A, even months → B), never from the previous month's lineup.
+  - The deacon team is always the team for the month of the **actual service date**, including services moved for Christmas, Easter, or Ligonier Sunday.
+  - Maundy Thursday uses the deacon team for its month and that month's **1st-service** roster.
+- **Standing unavailability:** date-ranged ("unavailable for 1st service, Nov 1 – Jan 31") or for a single service. Applies automatically and expires on its own.
+- **Default is "serving unless released,"** plus an explicit confirmation. An unconfirmed man remains assigned and is flagged to the administrator at the deadline.
+- **Release and claim:** a man releases his position; eligible men are notified in tiers; the first to claim it gets it. No approval needed. The administrator can override.
+  - **Morning:** (1) that service's standby volunteers, all at once; (2) after 24 hours unclaimed, the on-duty team's deacons; (3) after another 24 hours, the off-duty deacons. REs are not notified, but any eligible RE or deacon may claim an open morning position from the lineup.
+  - **Evening:** (1) that service's standby volunteers, all at once; (2) after 24 hours unclaimed, all available REs not already serving. TE changes are made by the administrator; deacons only by administrator override.
+  - Within 72 hours of the service, each 24-hour wait shortens to 4 hours.
+  - **After the Friday deadline**, a release goes directly to the administrator and the day-of lead by email, and the man releasing is shown the day-of lead's name with a tap-to-call button and asked to phone him.
+- **Standby list:** men volunteer directly for each service (morning: REs and deacons; evening: REs only); the administrator can override.
+  - Cap per service: 3 morning, 2 evening.
+  - Target per service: 2 morning, 1 evening; the administrator is alerted at the deadline if below target.
+  - Standby volunteers get first offer on releases before the deadline.
+- **Evening:**
+  - Elders only in the system. Deacon assistants are shown as "Arranged by the on-duty deacon team."
+  - The administrator enters the preacher and available TEs; the system works out how many RE spots there are.
+  - REs are selected **service by service from a rotation order** ("who is next"), not from counts or history.
+    - An RE moves to the back only after he actually serves (including claiming a released spot). A man who releases or is unavailable keeps his place.
+    - The administrator sets the starting order; new REs join at the back; returning REs keep their place.
+    - If fewer RE spots are needed after publishing, the RE picked last is dropped and returns to the front. If more are needed, the next in rotation is added.
+  - If no RE is available, the administrator may assign a deacon to an evening position as a manual override.
+- **Schedule for a Sunday service:**
+
+  | When                      | What happens                                                         |
+  | ------------------------- | -------------------------------------------------------------------- |
+  | 10 days before            | Lineup published                                                     |
+  | 4 days before (Wednesday) | Reminder to anyone unconfirmed                                       |
+  | 2 days before (Friday)    | Confirmation deadline; lineup frozen; anything unresolved goes to the administrator |
+  | Day of                    | Day-of lead uses the check-in view and the standby list              |
+
+  - The same offsets apply to services on other days, such as Maundy Thursday.
+- **Records:** the lineup freezes at the Friday deadline (changes after that by the administrator or day-of lead only, logged). The frozen lineup is deleted 30 days after the service. Check-in marks are deleted after the day of the service. Only the evening rotation order is kept permanently. No attendance, lateness, or no-show records. Fallback-packet copies older than 30 days are deleted.
+- **Communication:** **email only**, every message individually addressed, from a church role address. Text messaging is deferred; the design keeps it easy to add (see `DECISIONS.md`). Tap-to-call and tap-to-text buttons open the user's own phone apps; they are not system texting.
+- **Continuity:** if Lineup cannot be maintained, SAC reverts to the email process in §1.5. Lineup keeps a **fallback packet** current outside itself (officers with contacts, both base rosters, upcoming lineups, the rotation order), delivered to a restricted church mailbox, with copies older than 30 days deleted. The church keeps its account and break-glass arrangements privately.
+- **Budget:** running costs of **$25 per month or less**; projected about $7–8.
+- **Solution and stack:** build our own. Go, SQLite, Caddy and systemd on AWS Lightsail; email through Amazon SES. See `DECISIONS.md`.
+- **Code:** this public repository, MIT license, copyright Saint Andrew's Chapel. No personal data or secrets in the repository (NFR-14).
+
+## 6. Out of scope (for now)
+
+- Preparing the elements and the deacons' other duties.
+- Evening deacon assistant selection.
+- Attendance and no-show tracking.
+
+## 7. Ideas for later
+
+- Text messaging for time-sensitive messages within 48 hours of a service (NOT-5, NOT-10, NOT-12).
+- A second administrator.
+- Expanded position guides and training material (including a generated map with the current names).
+- Integration with the deacons' preparation work.
+- Officers entering their own standing unavailability.
+- Direct swaps between two men.
+- Passkeys for sign-in.
