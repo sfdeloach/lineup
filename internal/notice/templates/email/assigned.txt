@@ -1,0 +1,22 @@
+{{define "assigned.subject"}}Communion {{.ShortDate}}, {{.ServiceName}}: {{.PositionName}}{{end}}
+
+{{define "assigned.text"}}
+{{.To.Name}},
+
+You are scheduled to serve Communion:
+
+  {{.When}} ({{.ServiceName}})
+  Position: {{.PositionName}} ({{.Position.Code}})
+  Trays:    {{.Trays}}
+
+Please confirm that you will serve:
+  {{.ConfirmURL}}
+
+If you can't serve, release the position so another officer can take it:
+  {{.ReleaseURL}}
+
+Each link opens a page with one button. Nothing changes until you press it.
+
+Your position guide:
+  {{.GuideURL}}
+{{end}}

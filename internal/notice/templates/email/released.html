@@ -1,0 +1,15 @@
+{{define "released.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Released</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+<p>You have released your Communion position:</p>
+<table role="presentation" style="font-size:18px;border-collapse:collapse;margin:0 0 16px">
+<tr><td style="padding:4px 16px 4px 0"><strong>When</strong></td><td>{{.When}} ({{.ServiceName}})</td></tr>
+<tr><td style="padding:4px 16px 4px 0"><strong>Position</strong></td><td>{{.PositionName}} ({{.Position.Code}})</td></tr>
+</table>
+<p>You are no longer scheduled for this position, and it is now open for another officer. Thank you for letting us know.</p>
+<p>If this was a mistake, reply to this email.</p>
+</body>
+</html>
+{{end}}

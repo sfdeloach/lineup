@@ -1,0 +1,18 @@
+Elder Able,
+
+You are scheduled to serve Communion:
+
+  Sunday, January 3, 2027, 9:30 am (1st service)
+  Position: Lakeside 1 (L1)
+  Trays:    1 bread, 2 wine
+
+Please confirm that you will serve:
+  http://localhost:8080/a/CONFIRMxxxxxxxxxxxxxx
+
+If you can't serve, release the position so another officer can take it:
+  http://localhost:8080/a/RELEASExxxxxxxxxxxxxx
+
+Each link opens a page with one button. Nothing changes until you press it.
+
+Your position guide:
+  http://localhost:8080/guide/L1

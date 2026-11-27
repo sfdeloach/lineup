@@ -1,0 +1,207 @@
+// Package notice composes the messages Lineup sends. A Notice is
+// channel-independent; templates per notice and per channel turn it into
+// a message (NOT-13). Email is the only channel for now.
+package notice
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/sfdeloach/lineup/internal/lineup"
+	"github.com/sfdeloach/lineup/internal/officer"
+	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/roster"
+	"github.com/sfdeloach/lineup/internal/token"
+)
+
+// Notice kinds.
+const (
+	KindAssigned = "assigned" // NOT-1: your position, confirm or release
+	KindReleased = "released" // ACC-5: confirmation of your release
+)
+
+// Payload is what an outbox item for a notice carries.
+type Payload struct {
+	AssignmentID int64 `json:"assignment_id"`
+}
+
+// Notice is everything a message needs, independent of channel.
+type Notice struct {
+	Kind       string
+	To         officer.Officer
+	Service    lineup.Service
+	StartsAt   time.Time
+	Position   roster.Position
+	ConfirmURL string
+	ReleaseURL string
+	GuideURL   string
+}
+
+// When is the service date and time, e.g. "Sunday, January 3, 2027, 9:30 am".
+func (n Notice) When() string { return n.StartsAt.Format("Monday, January 2, 2006, 3:04 pm") }
+
+// ShortDate is e.g. "Sun Jan 3".
+func (n Notice) ShortDate() string { return n.StartsAt.Format("Mon Jan 2") }
+
+// ServiceName is e.g. "1st service".
+func (n Notice) ServiceName() string {
+	switch n.Service.ServiceNo {
+	case 1:
+		return "1st service"
+	case 2:
+		return "2nd service"
+	}
+	return fmt.Sprintf("service %d", n.Service.ServiceNo)
+}
+
+// PositionName is e.g. "Lakeside 3".
+func (n Notice) PositionName() string {
+	return fmt.Sprintf("%s %d", n.Position.SideName(), n.Position.Number)
+}
+
+// Trays is e.g. "1 bread, 2 wine".
+func (n Notice) Trays() string {
+	return fmt.Sprintf("%d bread, %d wine", n.Position.Bread, n.Position.Wine)
+}
+
+// ChannelFor chooses how to reach an officer. Email only for now; texting
+// (NOT-5) would decide here.
+func ChannelFor(officer.Officer) string { return outbox.Email }
+
+// EnqueueAssigned queues the NOT-1 notice for an assignment's holder.
+func EnqueueAssigned(ctx context.Context, q outbox.Querier, a lineup.Assignment, now time.Time) (bool, error) {
+	return enqueue(ctx, q, KindAssigned, fmt.Sprintf("assigned:%d:%d", a.ID, a.OfficerID), a.ID, a.OfficerID, now)
+}
+
+// EnqueueReleased queues the confirmation of a release made with the
+// token tokenID (one release per token, so one confirmation).
+func EnqueueReleased(ctx context.Context, q outbox.Querier, assignmentID, officerID, tokenID int64, now time.Time) (bool, error) {
+	return enqueue(ctx, q, KindReleased, fmt.Sprintf("released:%d:%d:%d", assignmentID, officerID, tokenID), assignmentID, officerID, now)
+}
+
+func enqueue(ctx context.Context, q outbox.Querier, kind, key string, assignmentID, officerID int64, now time.Time) (bool, error) {
+	o, err := officer.Get(ctx, q, officerID)
+	if err != nil {
+		return false, err
+	}
+	p, _ := json.Marshal(Payload{AssignmentID: assignmentID})
+	return outbox.Enqueue(ctx, q, outbox.Item{
+		SendKey: key, Channel: ChannelFor(o), Kind: kind, OfficerID: officerID, Payload: p,
+	}, now)
+}
+
+// Composer renders queued notices at send time. It implements
+// outbox.Renderer.
+type Composer struct {
+	BaseURL string           // e.g. "http://localhost:8080", no trailing slash
+	Now     func() time.Time // defaults to time.Now
+}
+
+func (c Composer) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
+}
+
+// Render composes an item's notice and renders it for its channel. For
+// an assignment notice it issues the confirm and release tokens, valid
+// until the service starts. It returns outbox.ErrSkip when the notice no
+// longer applies.
+func (c Composer) Render(ctx context.Context, tx *sql.Tx, it outbox.Item) (outbox.Message, error) {
+	n, err := c.Compose(ctx, tx, it)
+	if err != nil {
+		return outbox.Message{}, err
+	}
+	switch it.Channel {
+	case outbox.Email:
+		return RenderEmail(n)
+	}
+	return outbox.Message{}, fmt.Errorf("notice: no templates for channel %q", it.Channel)
+}
+
+// Compose builds the Notice for a queued item.
+func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Notice, error) {
+	var p Payload
+	if err := json.Unmarshal(it.Payload, &p); err != nil {
+		return Notice{}, fmt.Errorf("notice: payload: %w", err)
+	}
+	o, err := officer.Get(ctx, tx, it.OfficerID)
+	if err != nil {
+		return Notice{}, err
+	}
+	if !o.Active {
+		return Notice{}, fmt.Errorf("%w: %s is inactive", outbox.ErrSkip, o.Name) // NOT-8
+	}
+	a, err := lineup.GetAssignment(ctx, tx, p.AssignmentID)
+	if errors.Is(err, lineup.ErrNotFound) {
+		return Notice{}, fmt.Errorf("%w: assignment deleted", outbox.ErrSkip)
+	}
+	if err != nil {
+		return Notice{}, err
+	}
+	s, err := lineup.GetService(ctx, tx, a.ServiceID)
+	if err != nil {
+		return Notice{}, err
+	}
+	if s.Status == lineup.Cancelled {
+		return Notice{}, fmt.Errorf("%w: service cancelled", outbox.ErrSkip) // NFR-7
+	}
+	starts, err := s.StartsAt()
+	if err != nil {
+		return Notice{}, err
+	}
+	n := Notice{Kind: it.Kind, To: o, Service: s, StartsAt: starts, Position: a.Position,
+		GuideURL: c.BaseURL + "/guide/" + a.Position.Code}
+
+	switch it.Kind {
+	case KindAssigned:
+		if a.OfficerID != o.ID || (a.State != lineup.Assigned && a.State != lineup.Confirmed) {
+			return Notice{}, fmt.Errorf("%w: %s no longer holds %s", outbox.ErrSkip, o.Name, a.Position.Code)
+		}
+		if !c.now().Before(starts) {
+			return Notice{}, fmt.Errorf("%w: service has started", outbox.ErrSkip)
+		}
+		confirm, err := token.New(ctx, tx, a.ID, o.ID, token.Confirm, starts)
+		if err != nil {
+			return Notice{}, err
+		}
+		release, err := token.New(ctx, tx, a.ID, o.ID, token.Release, starts)
+		if err != nil {
+			return Notice{}, err
+		}
+		n.ConfirmURL = c.BaseURL + "/a/" + confirm
+		n.ReleaseURL = c.BaseURL + "/a/" + release
+	case KindReleased:
+		// Nothing to check: he released it, and this confirms that.
+	default:
+		return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
+	}
+	return n, nil
+}
+
+// trimLines removes trailing spaces and runs of blank lines left by
+// template actions.
+func trimLines(s string) string {
+	lines := strings.Split(s, "\n")
+	var out []string
+	blank := 0
+	for _, l := range lines {
+		l = strings.TrimRight(l, " \t")
+		if l == "" {
+			blank++
+			if blank > 1 {
+				continue
+			}
+		} else {
+			blank = 0
+		}
+		out = append(out, l)
+	}
+	return strings.TrimSpace(strings.Join(out, "\n")) + "\n"
+}

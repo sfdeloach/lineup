@@ -1,0 +1,131 @@
+// Package outbox queues and delivers every outgoing message (NOT-13).
+//
+// A queued item names a notice (kind and payload) and one recipient. At
+// send time a Renderer turns it into a Message for its channel, and a
+// Sender for that channel delivers it. The notice logic never knows the
+// channel; adding texting later means a second Sender and templates.
+package outbox
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/mail"
+	"time"
+)
+
+// Channels.
+const Email = "email"
+
+// Statuses.
+const (
+	Queued  = "queued"
+	Sending = "sending"
+	Sent    = "sent"
+	Failed  = "failed"
+	Skipped = "skipped"
+)
+
+const stamp = "2006-01-02T15:04:05Z"
+
+// Item is one queued notice for one recipient.
+type Item struct {
+	ID                int64
+	SendKey           string
+	Channel           string
+	Kind              string
+	OfficerID         int64
+	Payload           json.RawMessage
+	Status            string
+	Attempts          int
+	LastError         string
+	ProviderMessageID string
+}
+
+// Message is a rendered email for exactly one recipient (NOT-6).
+type Message struct {
+	To      mail.Address
+	Subject string
+	Text    string
+	HTML    string
+}
+
+// ErrSkip, returned by a Renderer, means the notice no longer applies
+// (the position was released, the service cancelled, the officer
+// deactivated) and must not be sent (NOT-8, NFR-7).
+var ErrSkip = errors.New("outbox: notice no longer applies")
+
+// Renderer renders a queued item at send time, inside the transaction
+// that marks it as sending, so anything it issues (such as link tokens)
+// is committed only with that mark.
+type Renderer interface {
+	Render(ctx context.Context, tx *sql.Tx, it Item) (Message, error)
+}
+
+// Sender delivers a message and returns the provider's message ID.
+type Sender interface {
+	Send(ctx context.Context, m Message) (string, error)
+}
+
+// Querier is satisfied by *sql.DB and *sql.Tx.
+type Querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// Enqueue queues an item to send now. An item whose send key is already
+// in the outbox is ignored and Enqueue returns false (NFR-7).
+func Enqueue(ctx context.Context, q Querier, it Item, now time.Time) (bool, error) {
+	if it.SendKey == "" || it.Kind == "" || it.OfficerID == 0 {
+		return false, errors.New("outbox: send key, kind and recipient are required")
+	}
+	if it.Channel == "" {
+		it.Channel = Email
+	}
+	payload := string(it.Payload)
+	if payload == "" {
+		payload = "{}"
+	}
+	res, err := q.ExecContext(ctx, `
+		INSERT INTO outbox (send_key, channel, kind, officer_id, payload, next_attempt_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (send_key) DO NOTHING`,
+		it.SendKey, it.Channel, it.Kind, it.OfficerID, payload, now.UTC().Format(stamp))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+const itemCols = `SELECT id, send_key, channel, kind, officer_id, payload, status, attempts,
+	coalesce(last_error, ''), coalesce(provider_message_id, '') FROM outbox`
+
+func scanItem(s interface{ Scan(...any) error }) (Item, error) {
+	var it Item
+	var payload string
+	err := s.Scan(&it.ID, &it.SendKey, &it.Channel, &it.Kind, &it.OfficerID, &payload,
+		&it.Status, &it.Attempts, &it.LastError, &it.ProviderMessageID)
+	it.Payload = json.RawMessage(payload)
+	return it, err
+}
+
+// List returns every outbox item, oldest first.
+func List(ctx context.Context, q Querier) ([]Item, error) {
+	rows, err := q.QueryContext(ctx, itemCols+` ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var its []Item
+	for rows.Next() {
+		it, err := scanItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		its = append(its, it)
+	}
+	return its, rows.Err()
+}

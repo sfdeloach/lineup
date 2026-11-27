@@ -35,7 +35,7 @@ func generate(t *testing.T, d *sql.DB, day string) []lineup.Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ss, err := lineup.GenerateMorning(context.Background(), d, date, lineup.MorningServices)
+	ss, err := lineup.GenerateMorning(context.Background(), d, date, lineup.DefaultMorningTimes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestRegenerateRefused(t *testing.T) {
 	d := seeded(t)
 	generate(t, d, "2027-01-03")
 	date, _ := lineup.ParseDate("2027-01-03")
-	_, err := lineup.GenerateMorning(ctx, d, date, lineup.MorningServices)
+	_, err := lineup.GenerateMorning(ctx, d, date, lineup.DefaultMorningTimes)
 	if !errors.Is(err, lineup.ErrServiceExists) {
 		t.Fatalf("err = %v, want ErrServiceExists", err)
 	}
@@ -277,7 +277,10 @@ func TestGenerateRejectsBadInput(t *testing.T) {
 		t.Error("bad date format: want error")
 	}
 	date, _ := lineup.ParseDate("2027-01-03")
-	if _, err := lineup.GenerateMorning(context.Background(), d, date, 3); err == nil {
+	if _, err := lineup.GenerateMorning(context.Background(), d, date, []string{"08:00", "09:30", "11:00"}); err == nil {
 		t.Error("3 morning services: want error")
+	}
+	if _, err := lineup.GenerateMorning(context.Background(), d, date, []string{"9:30am"}); err == nil {
+		t.Error("bad start time: want error")
 	}
 }

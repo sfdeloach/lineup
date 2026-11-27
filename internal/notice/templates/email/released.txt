@@ -1,0 +1,15 @@
+{{define "released.subject"}}Released: {{.PositionName}}, {{.ServiceName}}, {{.ShortDate}}{{end}}
+
+{{define "released.text"}}
+{{.To.Name}},
+
+You have released your Communion position:
+
+  {{.When}} ({{.ServiceName}})
+  Position: {{.PositionName}} ({{.Position.Code}})
+
+You are no longer scheduled for this position, and it is now open for
+another officer. Thank you for letting us know.
+
+If this was a mistake, reply to this email.
+{{end}}
