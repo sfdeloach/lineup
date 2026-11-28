@@ -7,8 +7,8 @@ This is the overall plan Lineup follows, from describing the problem to handing 
 - **Stages 1–2** (current process, problem and success criteria): done; see [`SPEC.md`](SPEC.md).
 - **Stage 3** (spec): done; see [`REQUIREMENTS.md`](REQUIREMENTS.md).
 - **Stage 4** (options and stack): done; see [`decisions/0001-stage-4-solution-and-stack.md`](decisions/0001-stage-4-solution-and-stack.md).
-- **Stage 5** (thin slice): done. One morning Sunday runs end to end with invented officers: generate, publish, email through the outbox, confirm or release by link, and an admin view (commits 4146f0d..300b3e3).
-- **Stage 6** (small steps): next.
+- **Stage 5** (thin slice): done. One morning Sunday runs end to end with invented officers: generate, publish, email through the outbox, confirm or release by link, and an admin view (commits 4146f0d through 300b3e3).
+- **Stage 6** (small steps): next. People and roles as data, then the scheduler, then release and claim. Admin sign-in is in Stage 7.
 - **Stages 7–8** (hardening, running it long term and handoff): not started.
 
 ## 1. Describe the current process (problem only, no solutions yet)

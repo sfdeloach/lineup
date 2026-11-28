@@ -23,6 +23,8 @@ go.work.sum
 .env.*
 !.env.example
 *.local.*
+# Per-session prompts (docs/sessions/stage<N>-<NN>-<topic>.local.md)
+/docs/sessions/
 *.pem
 *.key
 *.p12
