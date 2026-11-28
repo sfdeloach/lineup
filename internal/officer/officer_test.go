@@ -60,3 +60,73 @@ func TestCreateGet(t *testing.T) {
 		t.Error("duplicate email: want error")
 	}
 }
+
+// OFF-1: mobile numbers are checked on entry and stored as E.164.
+func TestNormalizeMobile(t *testing.T) {
+	ok := map[string]string{
+		"":                 "",
+		"(407) 555-0100":   "+14075550100",
+		"407.555.0101":     "+14075550101",
+		"407 555 0102":     "+14075550102",
+		"+1 407 555 0103":  "+14075550103",
+		"1-407-555-0104":   "+14075550104",
+		"  +14075550105  ": "+14075550105",
+	}
+	for in, want := range ok {
+		got, err := officer.NormalizeMobile(in)
+		if err != nil || got != want {
+			t.Errorf("NormalizeMobile(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	bad := []string{
+		"555-0100",         // too short
+		"123-555-0100",     // area code starts with 1
+		"407-155-0100",     // exchange starts with 1
+		"+44 20 7946 0000", // not North American (not supported yet)
+		"407-555-010x",     // letters
+		"407 555 0100 ext", // trailing text
+		"+",
+	}
+	for _, in := range bad {
+		if got, err := officer.NormalizeMobile(in); !errors.Is(err, officer.ErrBadMobile) {
+			t.Errorf("NormalizeMobile(%q) = %q, %v; want ErrBadMobile", in, got, err)
+		}
+	}
+}
+
+// OFF-1: the mobile is normalized when created and can be changed later;
+// the database refuses anything that isn't E.164.
+func TestMobileStored(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	o, err := officer.Create(ctx, d, officer.Officer{
+		Name: "Elder Able", Office: officer.RE, Active: true,
+		Email: "elder.able@example.org", Mobile: "(407) 555-0100",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := officer.Get(ctx, d, o.ID); got.Mobile != "+14075550100" {
+		t.Errorf("mobile = %q, want +14075550100", got.Mobile)
+	}
+	if err := officer.SetMobile(ctx, d, o.ID, "407 555 0199"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := officer.Get(ctx, d, o.ID); got.Mobile != "+14075550199" {
+		t.Errorf("after SetMobile: mobile = %q", got.Mobile)
+	}
+	if err := officer.SetMobile(ctx, d, o.ID, "nope"); !errors.Is(err, officer.ErrBadMobile) {
+		t.Errorf("bad mobile: err = %v", err)
+	}
+	if err := officer.SetMobile(ctx, d, o.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := officer.Get(ctx, d, o.ID); got.Mobile != "" {
+		t.Errorf("cleared mobile = %q", got.Mobile)
+	}
+	for _, m := range []string{"4075550100", "+04075550100", "+1407555010a", "+1234567"} {
+		if _, err := d.ExecContext(ctx, `UPDATE officers SET mobile = ? WHERE id = ?`, m, o.ID); err == nil {
+			t.Errorf("database accepted mobile %q", m)
+		}
+	}
+}

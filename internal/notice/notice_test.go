@@ -3,6 +3,7 @@ package notice_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"flag"
 	"os"
@@ -16,7 +17,9 @@ import (
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/roster"
+	"github.com/sfdeloach/lineup/internal/staff"
 	"github.com/sfdeloach/lineup/internal/token"
 )
 
@@ -48,7 +51,7 @@ func sample(kind string) notice.Notice {
 	starts := time.Date(2027, 1, 3, 9, 30, 0, 0, lineup.Zone)
 	return notice.Notice{
 		Kind:       kind,
-		To:         officer.Officer{Name: "Elder Able", Email: "elder.able@example.org"},
+		To:         person.Person{Name: "Elder Able", Email: "elder.able@example.org"},
 		Service:    lineup.Service{Date: "2027-01-03", StartTime: "09:30", ServiceNo: 1},
 		StartsAt:   starts,
 		Position:   roster.Position{Code: "L1", Side: "L", Number: 1, Bread: 1, Wine: 2},
@@ -255,5 +258,38 @@ func TestEnqueueAssignedOncePerAssignment(t *testing.T) {
 	// The same man's 2nd-service assignment is a separate notice.
 	if ok, _ := notice.EnqueueAssigned(ctx, f.d, f.at(t, 1, "L1"), now); !ok {
 		t.Error("2nd-service notice not queued")
+	}
+}
+
+// NOT-8, OFF-9: notices about an assignment go only to the officer who
+// holds it; one addressed to a staff member is refused, or skipped if
+// he's inactive. Nothing is issued either way.
+func TestComposerAssignmentNoticesAreForOfficers(t *testing.T) {
+	ctx := context.Background()
+	for _, active := range []bool{true, false} {
+		f := newFx(t)
+		a := f.at(t, 0, "W7")
+		s, err := staff.Create(ctx, f.d, staff.Staff{Name: "Assistant Quinn", Active: active, Email: "assistant.quinn@example.org"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, _ := json.Marshal(notice.Payload{AssignmentID: a.ID})
+		if _, err := outbox.Enqueue(ctx, f.d, outbox.Item{SendKey: "odd", Kind: notice.KindAssigned,
+			To: person.StaffRef(s.ID), Payload: p}, now); err != nil {
+			t.Fatal(err)
+		}
+		its, _ := outbox.List(ctx, f.d)
+		_, err = f.render(t, its[len(its)-1], now)
+		if active && (err == nil || errors.Is(err, outbox.ErrSkip)) {
+			t.Errorf("active staff: err = %v, want a render error", err)
+		}
+		if !active && !errors.Is(err, outbox.ErrSkip) {
+			t.Errorf("inactive staff: err = %v, want ErrSkip", err)
+		}
+		var n int
+		f.d.QueryRow(`SELECT count(*) FROM action_tokens`).Scan(&n)
+		if n != 0 {
+			t.Errorf("%d tokens issued", n)
+		}
 	}
 }

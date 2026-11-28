@@ -50,11 +50,16 @@ goes to Mailpit; nothing leaves your machine.
 docker run -d --rm --name lineup-mailpit \
   -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
 
-go run ./cmd/lineup seed                 # invented officers from testdata/seed.json
+go run ./cmd/lineup seed                 # invented people from testdata/seed.json
 go run ./cmd/lineup generate 2027-01-03  # both morning services, Team A roster
 go run ./cmd/lineup publish 2027-01-03   # queue one email per assigned man
 go run ./cmd/lineup serve                # web pages + email delivery
 ```
+
+The seed holds invented officers and base rosters, plus staff (people who
+aren't officers): one administrator and two viewers, held as role grants,
+and a default day-of lead. Nothing uses the administrator, viewers or
+day-of lead yet; they're there for the notices that come next.
 
 - Mailpit: <http://localhost:8025>. Open an email and follow its confirm
   or release link.

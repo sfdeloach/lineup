@@ -18,6 +18,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
+	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/token"
 )
 
@@ -140,7 +141,7 @@ func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) 
 // detail turns a link's view into display fields.
 func detail(v flow.View) *notice.Notice {
 	starts, _ := v.Service.StartsAt()
-	return &notice.Notice{To: v.Officer, Service: v.Service, StartsAt: starts, Position: v.Assignment.Position}
+	return &notice.Notice{To: person.FromOfficer(v.Officer), Service: v.Service, StartsAt: starts, Position: v.Assignment.Position}
 }
 
 // actionData is the confirm or release page.

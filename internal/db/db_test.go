@@ -79,3 +79,68 @@ func TestMigrationNamesValid(t *testing.T) {
 		}
 	}
 }
+
+// NOT-13, NFR-7: rebuilding the outbox for any recipient (0009) keeps
+// every row as it was, so nothing queued is lost and nothing sent is
+// sent again.
+func TestOutboxRecipientsMigrationKeepsRows(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open(ctx, filepath.Join(t.TempDir(), "lineup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := migrateTo(ctx, d, 5); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExecContext(ctx, `
+		INSERT INTO officers (id, name, office, email) VALUES (7, 'Elder Able', 'RE', 'elder.able@example.org');
+		INSERT INTO outbox (id, send_key, channel, kind, officer_id, payload, status, attempts, next_attempt_at)
+		VALUES (1, 'assigned:1:7', 'email', 'assigned', 7, '{"assignment_id":1}', 'queued', 0, '2027-01-01T00:00:00Z');
+		INSERT INTO outbox (id, send_key, channel, kind, officer_id, status, attempts, next_attempt_at,
+		                    provider_message_id, sent_at)
+		VALUES (2, 'assigned:2:7', 'email', 'assigned', 7, 'sent', 1, '2027-01-01T00:00:00Z',
+		        '<1@example.org>', '2027-01-01T00:00:05Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+
+	type row struct {
+		key, status, provider, payload string
+		officer                        int64
+		staff                          *int64
+		attempts                       int
+	}
+	rows, err := d.QueryContext(ctx, `SELECT send_key, status, coalesce(provider_message_id, ''), payload,
+		officer_id, staff_id, attempts FROM outbox ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.key, &r.status, &r.provider, &r.payload, &r.officer, &r.staff, &r.attempts); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+	}
+	if len(got) != 2 ||
+		got[0] != (row{"assigned:1:7", "queued", "", `{"assignment_id":1}`, 7, nil, 0}) ||
+		got[1] != (row{"assigned:2:7", "sent", "<1@example.org>", "{}", 7, nil, 1}) {
+		t.Errorf("rows after migration = %+v", got)
+	}
+
+	// Exactly one recipient (NOT-6).
+	if _, err := d.ExecContext(ctx, `INSERT INTO outbox (send_key, channel, kind, next_attempt_at)
+		VALUES ('none', 'email', 'x', '2027-01-01T00:00:00Z')`); err == nil {
+		t.Error("outbox row with no recipient accepted")
+	}
+	if _, err := d.ExecContext(ctx, `INSERT INTO staff (id, name, email) VALUES (3, 'Assistant Quinn', 'assistant.quinn@example.org');
+		INSERT INTO outbox (send_key, channel, kind, officer_id, staff_id, next_attempt_at)
+		VALUES ('both', 'email', 'x', 7, 3, '2027-01-01T00:00:00Z')`); err == nil {
+		t.Error("outbox row with two recipients accepted")
+	}
+}

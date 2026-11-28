@@ -27,6 +27,7 @@ type Officer struct {
 	Team   string
 	Active bool
 	Email  string
+	Mobile string // E.164, e.g. "+14075550101"; empty when not given
 }
 
 // ErrNotFound is returned when no officer matches.
@@ -53,7 +54,52 @@ func (o Officer) Validate() error {
 	if err != nil || a.Address != o.Email || a.Name != "" {
 		return fmt.Errorf("%s: invalid email address", o.Name)
 	}
+	if o.Mobile != "" {
+		if m, err := NormalizeMobile(o.Mobile); err != nil || m != o.Mobile {
+			return fmt.Errorf("%s: mobile must be in E.164 form, e.g. +14075550100", o.Name)
+		}
+	}
 	return nil
+}
+
+// ErrBadMobile is returned for a mobile number that can't be read.
+var ErrBadMobile = errors.New("mobile: want a 10-digit North American number")
+
+// NormalizeMobile checks a mobile number as typed and returns it in
+// E.164 form (OFF-1): "(407) 555-0100", "407.555.0100" and
+// "+1 407 555 0100" all become "+14075550100". Only North American
+// numbers are accepted for now. An empty string stays empty.
+func NormalizeMobile(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	plus := strings.HasPrefix(s, "+")
+	if plus {
+		s = s[1:]
+	}
+	var digits []byte
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c >= '0' && c <= '9':
+			digits = append(digits, c)
+		case c == ' ' || c == '-' || c == '.' || c == '(' || c == ')':
+		default:
+			return "", ErrBadMobile
+		}
+	}
+	switch {
+	case len(digits) == 11 && digits[0] == '1':
+		digits = digits[1:]
+	case len(digits) == 10 && !plus:
+	default:
+		return "", ErrBadMobile
+	}
+	// Area code and exchange both start with 2–9 (NANP).
+	if digits[0] < '2' || digits[3] < '2' {
+		return "", ErrBadMobile
+	}
+	return "+1" + string(digits), nil
 }
 
 // Querier is satisfied by *sql.DB and *sql.Tx.
@@ -65,12 +111,17 @@ type Querier interface {
 
 // Create validates and stores a new officer, returning it with its ID.
 func Create(ctx context.Context, q Querier, o Officer) (Officer, error) {
+	m, err := NormalizeMobile(o.Mobile)
+	if err != nil {
+		return o, fmt.Errorf("%s: %w", o.Name, err)
+	}
+	o.Mobile = m
 	if err := o.Validate(); err != nil {
 		return o, err
 	}
 	res, err := q.ExecContext(ctx,
-		`INSERT INTO officers (name, office, team, active, email) VALUES (?, ?, ?, ?, ?)`,
-		o.Name, string(o.Office), nullable(o.Team), o.Active, o.Email)
+		`INSERT INTO officers (name, office, team, active, email, mobile) VALUES (?, ?, ?, ?, ?, ?)`,
+		o.Name, string(o.Office), nullable(o.Team), o.Active, o.Email, nullable(o.Mobile))
 	if err != nil {
 		return o, fmt.Errorf("create officer %s: %w", o.Name, err)
 	}
@@ -91,7 +142,24 @@ func SetActive(ctx context.Context, q Querier, id int64, active bool) error {
 	return nil
 }
 
-const selectCols = `SELECT id, name, office, coalesce(team, ''), active, email FROM officers`
+// SetMobile checks, normalizes and stores an officer's mobile number;
+// an empty string removes it.
+func SetMobile(ctx context.Context, q Querier, id int64, mobile string) error {
+	m, err := NormalizeMobile(mobile)
+	if err != nil {
+		return err
+	}
+	res, err := q.ExecContext(ctx, `UPDATE officers SET mobile = ? WHERE id = ?`, nullable(m), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+const selectCols = `SELECT id, name, office, coalesce(team, ''), active, email, coalesce(mobile, '') FROM officers`
 
 // Get returns one officer by ID.
 func Get(ctx context.Context, q Querier, id int64) (Officer, error) {
@@ -126,7 +194,7 @@ type scanner interface{ Scan(...any) error }
 func scan(s scanner) (Officer, error) {
 	var o Officer
 	var office string
-	err := s.Scan(&o.ID, &o.Name, &office, &o.Team, &o.Active, &o.Email)
+	err := s.Scan(&o.ID, &o.Name, &office, &o.Team, &o.Active, &o.Email, &o.Mobile)
 	o.Office = Office(office)
 	return o, err
 }

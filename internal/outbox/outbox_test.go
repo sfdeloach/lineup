@@ -8,6 +8,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/person"
 )
 
 var now = time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
@@ -20,7 +21,7 @@ func TestEnqueueOncePerSendKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	it := outbox.Item{SendKey: "test:1", Kind: "assigned", OfficerID: o.ID, Payload: []byte(`{"assignment_id":1}`)}
+	it := outbox.Item{SendKey: "test:1", Kind: "assigned", To: person.OfficerRef(o.ID), Payload: []byte(`{"assignment_id":1}`)}
 	for i, want := range []bool{true, false, false} {
 		got, err := outbox.Enqueue(ctx, d, it, now)
 		if err != nil {
@@ -38,7 +39,7 @@ func TestEnqueueOncePerSendKey(t *testing.T) {
 		t.Fatalf("%d items, want 1", len(its))
 	}
 	got := its[0]
-	if got.Channel != outbox.Email || got.Status != outbox.Queued || got.Attempts != 0 || got.OfficerID != o.ID {
+	if got.Channel != outbox.Email || got.Status != outbox.Queued || got.Attempts != 0 || got.To != person.OfficerRef(o.ID) {
 		t.Errorf("item = %+v", got)
 	}
 }
@@ -47,15 +48,15 @@ func TestEnqueueRequiresFields(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.Seeded(t)
 	for name, it := range map[string]outbox.Item{
-		"no key":       {Kind: "assigned", OfficerID: 1},
-		"no kind":      {SendKey: "k", OfficerID: 1},
+		"no key":       {Kind: "assigned", To: person.OfficerRef(1)},
+		"no kind":      {SendKey: "k", To: person.OfficerRef(1)},
 		"no recipient": {SendKey: "k", Kind: "assigned"},
 	} {
 		if _, err := outbox.Enqueue(ctx, d, it, now); err == nil {
 			t.Errorf("%s: want error", name)
 		}
 	}
-	if _, err := outbox.Enqueue(ctx, d, outbox.Item{SendKey: "k", Kind: "x", OfficerID: 1, Channel: "pigeon"}, now); err == nil {
+	if _, err := outbox.Enqueue(ctx, d, outbox.Item{SendKey: "k", Kind: "x", To: person.OfficerRef(1), Channel: "pigeon"}, now); err == nil {
 		t.Error("unknown channel: want error")
 	}
 }

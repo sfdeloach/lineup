@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/lineup"
-	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/roster"
 	"github.com/sfdeloach/lineup/internal/token"
 )
@@ -33,7 +33,7 @@ type Payload struct {
 // Notice is everything a message needs, independent of channel.
 type Notice struct {
 	Kind       string
-	To         officer.Officer
+	To         person.Person
 	Service    lineup.Service
 	StartsAt   time.Time
 	Position   roster.Position
@@ -69,9 +69,9 @@ func (n Notice) Trays() string {
 	return fmt.Sprintf("%d bread, %d wine", n.Position.Bread, n.Position.Wine)
 }
 
-// ChannelFor chooses how to reach an officer. Email only for now; texting
+// ChannelFor chooses how to reach a person. Email only for now; texting
 // (NOT-5) would decide here.
-func ChannelFor(officer.Officer) string { return outbox.Email }
+func ChannelFor(person.Person) string { return outbox.Email }
 
 // EnqueueAssigned queues the NOT-1 notice for an assignment's holder.
 func EnqueueAssigned(ctx context.Context, q outbox.Querier, a lineup.Assignment, now time.Time) (bool, error) {
@@ -85,13 +85,13 @@ func EnqueueReleased(ctx context.Context, q outbox.Querier, assignmentID, office
 }
 
 func enqueue(ctx context.Context, q outbox.Querier, kind, key string, assignmentID, officerID int64, now time.Time) (bool, error) {
-	o, err := officer.Get(ctx, q, officerID)
+	to, err := person.Lookup(ctx, q, person.OfficerRef(officerID))
 	if err != nil {
 		return false, err
 	}
 	p, _ := json.Marshal(Payload{AssignmentID: assignmentID})
 	return outbox.Enqueue(ctx, q, outbox.Item{
-		SendKey: key, Channel: ChannelFor(o), Kind: kind, OfficerID: officerID, Payload: p,
+		SendKey: key, Channel: ChannelFor(to), Kind: kind, To: to.Ref, Payload: p,
 	}, now)
 }
 
@@ -131,12 +131,21 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 	if err := json.Unmarshal(it.Payload, &p); err != nil {
 		return Notice{}, fmt.Errorf("notice: payload: %w", err)
 	}
-	o, err := officer.Get(ctx, tx, it.OfficerID)
+	o, err := person.Lookup(ctx, tx, it.To)
 	if err != nil {
 		return Notice{}, err
 	}
 	if !o.Active {
 		return Notice{}, fmt.Errorf("%w: %s is inactive", outbox.ErrSkip, o.Name) // NOT-8
+	}
+	switch it.Kind {
+	case KindAssigned, KindReleased:
+		// About an officer's own assignment.
+		if o.Ref.Kind != person.Officer {
+			return Notice{}, fmt.Errorf("notice: %s notice addressed to %s, not an officer", it.Kind, o.Ref)
+		}
+	default:
+		return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 	}
 	a, err := lineup.GetAssignment(ctx, tx, p.AssignmentID)
 	if errors.Is(err, lineup.ErrNotFound) {
@@ -161,17 +170,17 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 
 	switch it.Kind {
 	case KindAssigned:
-		if a.OfficerID != o.ID || (a.State != lineup.Assigned && a.State != lineup.Confirmed) {
+		if a.OfficerID != o.Ref.ID || (a.State != lineup.Assigned && a.State != lineup.Confirmed) {
 			return Notice{}, fmt.Errorf("%w: %s no longer holds %s", outbox.ErrSkip, o.Name, a.Position.Code)
 		}
 		if !c.now().Before(starts) {
 			return Notice{}, fmt.Errorf("%w: service has started", outbox.ErrSkip)
 		}
-		confirm, err := token.New(ctx, tx, a.ID, o.ID, token.Confirm, starts)
+		confirm, err := token.New(ctx, tx, a.ID, o.Ref.ID, token.Confirm, starts)
 		if err != nil {
 			return Notice{}, err
 		}
-		release, err := token.New(ctx, tx, a.ID, o.ID, token.Release, starts)
+		release, err := token.New(ctx, tx, a.ID, o.Ref.ID, token.Release, starts)
 		if err != nil {
 			return Notice{}, err
 		}

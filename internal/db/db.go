@@ -100,6 +100,12 @@ func loadMigrations() ([]migration, error) {
 // schema_migrations, each in its own transaction. It is safe to call
 // on every start-up.
 func Migrate(ctx context.Context, d *sql.DB) error {
+	return migrateTo(ctx, d, 0)
+}
+
+// migrateTo applies migrations up to and including version max, or all
+// of them when max is 0. Tests use it to build an older schema.
+func migrateTo(ctx context.Context, d *sql.DB, max int) error {
 	if _, err := d.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version    INTEGER PRIMARY KEY,
 		name       TEXT NOT NULL,
@@ -113,6 +119,9 @@ func Migrate(ctx context.Context, d *sql.DB) error {
 		return err
 	}
 	for _, m := range ms {
+		if max > 0 && m.version > max {
+			break
+		}
 		if err := apply(ctx, d, m); err != nil {
 			return err
 		}

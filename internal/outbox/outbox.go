@@ -13,6 +13,8 @@ import (
 	"errors"
 	"net/mail"
 	"time"
+
+	"github.com/sfdeloach/lineup/internal/person"
 )
 
 // Channels.
@@ -35,7 +37,7 @@ type Item struct {
 	SendKey           string
 	Channel           string
 	Kind              string
-	OfficerID         int64
+	To                person.Ref // the one recipient (NOT-6): an officer or a staff member
 	Payload           json.RawMessage
 	Status            string
 	Attempts          int
@@ -78,8 +80,14 @@ type Querier interface {
 // Enqueue queues an item to send now. An item whose send key is already
 // in the outbox is ignored and Enqueue returns false (NFR-7).
 func Enqueue(ctx context.Context, q Querier, it Item, now time.Time) (bool, error) {
-	if it.SendKey == "" || it.Kind == "" || it.OfficerID == 0 {
+	if it.SendKey == "" || it.Kind == "" || !it.To.Valid() {
 		return false, errors.New("outbox: send key, kind and recipient are required")
+	}
+	var officerID, staffID any
+	if it.To.Kind == person.Officer {
+		officerID = it.To.ID
+	} else {
+		staffID = it.To.ID
 	}
 	if it.Channel == "" {
 		it.Channel = Email
@@ -89,10 +97,10 @@ func Enqueue(ctx context.Context, q Querier, it Item, now time.Time) (bool, erro
 		payload = "{}"
 	}
 	res, err := q.ExecContext(ctx, `
-		INSERT INTO outbox (send_key, channel, kind, officer_id, payload, next_attempt_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO outbox (send_key, channel, kind, officer_id, staff_id, payload, next_attempt_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (send_key) DO NOTHING`,
-		it.SendKey, it.Channel, it.Kind, it.OfficerID, payload, now.UTC().Format(stamp))
+		it.SendKey, it.Channel, it.Kind, officerID, staffID, payload, now.UTC().Format(stamp))
 	if err != nil {
 		return false, err
 	}
@@ -100,15 +108,22 @@ func Enqueue(ctx context.Context, q Querier, it Item, now time.Time) (bool, erro
 	return n == 1, err
 }
 
-const itemCols = `SELECT id, send_key, channel, kind, officer_id, payload, status, attempts,
+const itemCols = `SELECT id, send_key, channel, kind, coalesce(officer_id, 0), coalesce(staff_id, 0),
+	payload, status, attempts,
 	coalesce(last_error, ''), coalesce(provider_message_id, '') FROM outbox`
 
 func scanItem(s interface{ Scan(...any) error }) (Item, error) {
 	var it Item
 	var payload string
-	err := s.Scan(&it.ID, &it.SendKey, &it.Channel, &it.Kind, &it.OfficerID, &payload,
+	var officerID, staffID int64
+	err := s.Scan(&it.ID, &it.SendKey, &it.Channel, &it.Kind, &officerID, &staffID, &payload,
 		&it.Status, &it.Attempts, &it.LastError, &it.ProviderMessageID)
 	it.Payload = json.RawMessage(payload)
+	if officerID != 0 {
+		it.To = person.OfficerRef(officerID)
+	} else {
+		it.To = person.StaffRef(staffID)
+	}
 	return it, err
 }
 

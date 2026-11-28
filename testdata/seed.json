@@ -5,7 +5,7 @@
     {"name": "Pastor Carter",   "office": "TE", "email": "pastor.carter@example.org"},
     {"name": "Pastor Dixon",    "office": "TE", "email": "pastor.dixon@example.org"},
 
-    {"name": "Elder Able",      "office": "RE", "email": "elder.able@example.org"},
+    {"name": "Elder Able",      "office": "RE", "email": "elder.able@example.org", "mobile": "+14075550101"},
     {"name": "Elder Archer",    "office": "RE", "email": "elder.archer@example.org"},
     {"name": "Elder Bishop",    "office": "RE", "email": "elder.bishop@example.org"},
     {"name": "Elder Chandler",  "office": "RE", "email": "elder.chandler@example.org"},
@@ -50,6 +50,17 @@
     {"name": "Deacon Zeller",   "office": "DEACON", "team": "B", "email": "deacon.zeller@example.org"},
     {"name": "Deacon Monroe",   "office": "DEACON", "team": "B", "email": "deacon.monroe@example.org"}
   ],
+
+  "staff": [
+    {"name": "Admin Avery",     "email": "admin.avery@example.org"},
+    {"name": "Assistant Ford",  "email": "assistant.ford@example.org"},
+    {"name": "Assistant Reyes", "email": "assistant.reyes@example.org"}
+  ],
+  "roles": {
+    "admin":  ["Admin Avery"],
+    "viewer": ["Assistant Ford", "Assistant Reyes"]
+  },
+  "day_of_lead": "Elder Able",
 
   "homes": {
     "Elder Able":     "L1",

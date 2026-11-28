@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sfdeloach/lineup/internal/access"
+	"github.com/sfdeloach/lineup/internal/dayof"
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/roster"
@@ -53,6 +55,35 @@ func TestLoadRepoSeed(t *testing.T) {
 	if strings.Join(vacant, ",") != "W10" {
 		t.Errorf("team A service 2 vacant = %v, want [W10]", vacant)
 	}
+
+	// ACC-3, OFF-9: one staff administrator and two staff viewers.
+	names := func(r access.Role) string {
+		ps, err := access.Holders(ctx, d, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ns []string
+		for _, p := range ps {
+			ns = append(ns, p.Name+"/"+p.Ref.Kind)
+		}
+		return strings.Join(ns, ",")
+	}
+	if got := names(access.Admin); got != "Admin Avery/staff" {
+		t.Errorf("admins = %s", got)
+	}
+	if got := names(access.Viewer); got != "Assistant Ford/staff,Assistant Reyes/staff" {
+		t.Errorf("viewers = %s", got)
+	}
+
+	// DAY-1: Elder Able is the default day-of lead, with an invented mobile.
+	if _, err := d.ExecContext(ctx, `INSERT INTO services (date, format, service_no, deacon_team)
+		VALUES ('2027-01-03', 'morning', 1, 'A')`); err != nil {
+		t.Fatal(err)
+	}
+	lead, err := dayof.Lead(ctx, d, 1)
+	if err != nil || lead.Name != "Elder Able" || lead.Mobile != "+14075550101" {
+		t.Errorf("day-of lead = %+v, %v", lead, err)
+	}
 }
 
 // NFR-14: the repository seed uses invented officers and example.org
@@ -69,7 +100,7 @@ func TestRepoSeedIsInvented(t *testing.T) {
 	}
 	name := regexp.MustCompile(`"name":\s*"([^"]+)"`)
 	for _, m := range name.FindAllStringSubmatch(string(b), -1) {
-		if !regexp.MustCompile(`^(Pastor|Elder|Deacon) [A-Z][a-z]+$`).MatchString(m[1]) {
+		if !regexp.MustCompile(`^(Pastor|Elder|Deacon|Admin|Assistant) [A-Z][a-z]+$`).MatchString(m[1]) {
 			t.Errorf("seed name %q is not in the invented 'Title Surname' form", m[1])
 		}
 	}
@@ -105,6 +136,21 @@ func TestLoadIsAllOrNothing(t *testing.T) {
 	if len(offs) != 0 {
 		t.Errorf("after failed load: %d officers, want 0", len(offs))
 	}
+
+	// A failure in roles undoes the people loaded before it.
+	in = `{
+	  "officers": [{"name":"Elder Able","office":"RE","email":"elder.able@example.org"}],
+	  "staff": [{"name":"Admin Avery","email":"admin.avery@example.org"}],
+	  "roles": {"admin": ["Admin Avery"], "viewer": ["Elder Able"]}
+	}`
+	if err := seed.Load(ctx, d, strings.NewReader(in)); err == nil {
+		t.Fatal("officer viewer: want error (OFF-9)")
+	}
+	var n int
+	d.QueryRow(`SELECT (SELECT count(*) FROM officers) + (SELECT count(*) FROM staff) + (SELECT count(*) FROM role_grants)`).Scan(&n)
+	if n != 0 {
+		t.Errorf("after failed load: %d rows left", n)
+	}
 }
 
 func TestLoadRejectsUnknownNamesAndFields(t *testing.T) {
@@ -115,6 +161,22 @@ func TestLoadRejectsUnknownNamesAndFields(t *testing.T) {
 		"duplicate name": `{"officers":[
 			{"name":"Elder Able","office":"RE","email":"a@example.org"},
 			{"name":"Elder Able","office":"RE","email":"b@example.org"}]}`,
+		"name in officers and staff": `{
+			"officers":[{"name":"Elder Able","office":"RE","email":"a@example.org"}],
+			"staff":[{"name":"Elder Able","email":"b@example.org"}]}`,
+		"email in officers and staff": `{
+			"officers":[{"name":"Elder Able","office":"RE","email":"a@example.org"}],
+			"staff":[{"name":"Admin Avery","email":"A@example.org"}]}`,
+		"officer viewer (OFF-9)": `{
+			"officers":[{"name":"Elder Able","office":"RE","email":"a@example.org"}],
+			"roles":{"viewer":["Elder Able"]}}`,
+		"unknown role holder": `{"officers":[],"roles":{"admin":["Admin Nobody"]}}`,
+		"unknown role":        `{"staff":[{"name":"Admin Avery","email":"a@example.org"}],"roles":{"owner":["Admin Avery"]}}`,
+		"staff day-of lead": `{"officers":[],
+			"staff":[{"name":"Admin Avery","email":"a@example.org"}],"day_of_lead":"Admin Avery"}`,
+		"inactive day-of lead": `{"officers":[
+			{"name":"Elder Able","office":"RE","email":"a@example.org","active":false}],"day_of_lead":"Elder Able"}`,
+		"bad mobile": `{"officers":[{"name":"Elder Able","office":"RE","email":"a@example.org","mobile":"12"}]}`,
 	} {
 		if err := seed.Load(ctx, dbtest.New(t), strings.NewReader(in)); err == nil {
 			t.Errorf("%s: want error", name)

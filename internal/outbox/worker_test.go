@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/mail"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +16,8 @@ import (
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/person"
+	"github.com/sfdeloach/lineup/internal/staff"
 )
 
 // stubRenderer renders every item to a fixed message, or fails as told.
@@ -25,7 +28,7 @@ func (r stubRenderer) Render(ctx context.Context, tx *sql.Tx, it outbox.Item) (o
 	// render leaves nothing behind.
 	// (status 'skipped', so the worker never picks the marker row up).
 	if _, err := tx.ExecContext(ctx, `INSERT INTO outbox (send_key, channel, kind, officer_id, status, next_attempt_at)
-		VALUES (?, 'email', 'side-effect', ?, 'skipped', '2000-01-01T00:00:00Z')`, fmt.Sprintf("side:%d:%d", it.ID, it.Attempts), it.OfficerID); err != nil {
+		VALUES (?, 'email', 'side-effect', ?, 'skipped', '2000-01-01T00:00:00Z')`, fmt.Sprintf("side:%d:%d", it.ID, it.Attempts), it.To.ID); err != nil {
 		return outbox.Message{}, err
 	}
 	if r.err != nil {
@@ -82,7 +85,7 @@ func newWorker(t *testing.T, r outbox.Renderer) wfx {
 func (f wfx) enqueue(t *testing.T, key string) {
 	t.Helper()
 	if _, err := outbox.Enqueue(context.Background(), f.d,
-		outbox.Item{SendKey: key, Kind: "test", OfficerID: f.ableID}, f.clock.t); err != nil {
+		outbox.Item{SendKey: key, Kind: "test", To: person.OfficerRef(f.ableID)}, f.clock.t); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -240,5 +243,62 @@ func TestWorkerRunStopsWithContext(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Errorf("Run: %v", err)
+	}
+}
+
+// lookupRenderer addresses each message to its recipient as stored,
+// skipping inactive people, the way the notice Composer does.
+type lookupRenderer struct{}
+
+func (lookupRenderer) Render(ctx context.Context, tx *sql.Tx, it outbox.Item) (outbox.Message, error) {
+	p, err := person.Lookup(ctx, tx, it.To)
+	if err != nil {
+		return outbox.Message{}, err
+	}
+	if !p.Active {
+		return outbox.Message{}, outbox.ErrSkip
+	}
+	return outbox.Message{To: mail.Address{Name: p.Name, Address: p.Email}, Subject: it.Kind, Text: "hi"}, nil
+}
+
+// NOT-13, NOT-6, NOT-8: a staff member (an administrator or viewer) can
+// be sent a notice like any officer, one recipient per message, and an
+// inactive one is sent nothing.
+func TestWorkerSendsToStaff(t *testing.T) {
+	ctx := context.Background()
+	f := newWorker(t, lookupRenderer{})
+	shaw, err := staff.Create(ctx, f.d, staff.Staff{Name: "Staff Shaw", Active: true, Email: "staff.shaw@example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tate, err := staff.Create(ctx, f.d, staff.Staff{Name: "Staff Tate", Active: false, Email: "staff.tate@example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, to := range map[string]person.Ref{
+		"to-shaw": person.StaffRef(shaw.ID),
+		"to-tate": person.StaffRef(tate.ID),
+		"to-able": person.OfficerRef(f.ableID),
+	} {
+		if _, err := outbox.Enqueue(ctx, f.d, outbox.Item{SendKey: key, Kind: "test", To: to}, f.clock.t); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.item(t, "to-shaw").To; got != person.StaffRef(shaw.ID) {
+		t.Errorf("stored recipient = %v", got)
+	}
+	if st := f.run(t); st.Sent != 2 || st.Skipped != 1 {
+		t.Errorf("stats %+v, want 2 sent, 1 skipped", st)
+	}
+	var to []string
+	for _, m := range f.sender.sent {
+		to = append(to, m.To.Address)
+	}
+	slices.Sort(to)
+	if !slices.Equal(to, []string{"elder.able@example.org", "staff.shaw@example.org"}) {
+		t.Errorf("sent to %v", to)
+	}
+	if it := f.item(t, "to-tate"); it.Status != outbox.Skipped {
+		t.Errorf("inactive staff item status = %s", it.Status)
 	}
 }

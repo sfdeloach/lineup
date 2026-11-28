@@ -10,6 +10,7 @@ import (
 	"time"
 	_ "time/tzdata" // embed time-zone data so Eastern time works on any host (CAL-7)
 
+	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/roster"
 )
 
@@ -49,7 +50,10 @@ const (
 const ActorSystem = "system"
 
 // OfficerActor marks a change an officer made himself.
-func OfficerActor(officerID int64) string { return fmt.Sprintf("officer:%d", officerID) }
+func OfficerActor(officerID int64) string { return person.OfficerRef(officerID).String() }
+
+// Actor marks a change made by any person, officer or staff.
+func Actor(p person.Ref) string { return p.String() }
 
 var (
 	// ErrServiceExists is returned when generating a service that already exists.

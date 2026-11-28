@@ -9,6 +9,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/token"
 )
 
@@ -36,7 +37,7 @@ func TestPublishQueuesOneNoticePerAssignment(t *testing.T) {
 	}
 	keys := map[string]bool{}
 	for _, it := range its {
-		if it.Kind != notice.KindAssigned || it.Channel != outbox.Email || it.Status != outbox.Queued || it.OfficerID == 0 {
+		if it.Kind != notice.KindAssigned || it.Channel != outbox.Email || it.Status != outbox.Queued || it.To.Kind != person.Officer {
 			t.Errorf("item %+v", it)
 		}
 		if keys[it.SendKey] {
@@ -79,7 +80,7 @@ func TestReleaseQueuesConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	its, _ := outbox.List(ctx, f.d)
-	if len(its) != 1 || its[0].Kind != notice.KindReleased || its[0].OfficerID != a.OfficerID {
+	if len(its) != 1 || its[0].Kind != notice.KindReleased || its[0].To != person.OfficerRef(a.OfficerID) {
 		t.Fatalf("after release: %+v", its)
 	}
 }
