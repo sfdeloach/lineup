@@ -168,7 +168,11 @@ Communication today is almost entirely email, with an occasional phone call.
   | 4 days before (Wednesday), 9:00 am  | Reminder to anyone unconfirmed                                                      |
   | 2 days before (Friday), 5:00 pm     | Confirmation deadline; lineup frozen; anything unresolved goes to the administrator |
   | Day of                              | Day-of lead uses the check-in view and the standby list                             |
-  - Times are Eastern. The offsets and times of day are settings; these are the defaults (Stage 6).
+  - Times are Eastern. The offsets and times of day are settings; these are the defaults (Stage 6). Settings are kept in Lineup and change without a restart; the administrator changes them from the command line until the admin screens exist.
+  - **Catch-up after downtime** (Stage 6): a missed job runs once Lineup is back, if it is still useful, and the administrator is alerted. Publish and the deadline (freeze and summary) run late any time before the service starts; the reminder runs only before the deadline. A job too late to be useful is skipped, with an alert. A job more than 10 minutes late also alerts. Nothing runs for a cancelled service.
+  - **Pause** (Stage 6): one switch holds every outgoing message in the outbox. Scheduled jobs still run, so the lineup still publishes and freezes on time. When the switch is turned off, held messages are sent, except any that no longer apply (the service has started, the man has released or confirmed, or a reminder is past the deadline).
+  - **Deadline summary** (Stage 6): each administrator gets one message for the day, listing for each service the open positions, the men still unconfirmed, and a missing day-of lead. Names only. Standby below target is added when standby is built.
+  - **Viewers** (Stage 6) get one message for the day when the lineup is published and another when it freezes, names only.
   - The same offsets apply to services on other days, such as Maundy Thursday: they count calendar days back from the service date. "The deadline" means 2 days before; for a Sunday service that is the Friday.
   - **Link lifetimes** (Stage 6): confirm and release links expire when the service starts. Claim links stop working once the position is filled, and at the deadline, when the lineup freezes. Standby sign-up and withdraw links expire when the service starts.
 
