@@ -24,6 +24,7 @@ positions, and fill openings.
 
 ## Documentation
 
+- [Stages](docs/STAGES.md): the overall project plan and progress
 - [Specification](docs/SPEC.md): context, roles, decisions
 - [Requirements](docs/REQUIREMENTS.md): numbered, testable requirements
 - [Decision records](docs/decisions/): solution and stack choices

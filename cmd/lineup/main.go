@@ -1,6 +1,6 @@
 // Command lineup runs Lineup.
 //
-//	lineup seed     [-file testdata/seed.json]   load officers and base rosters into an empty database
+//	lineup seed     [-file testdata/seed.json]  load officers and base rosters into an empty database
 //	lineup generate [-times 09:30,11:00] DATE   build the morning services for DATE (YYYY-MM-DD)
 //	lineup publish  DATE                        publish DATE's services and queue each man's email
 //	lineup serve                                serve the web pages and deliver queued email

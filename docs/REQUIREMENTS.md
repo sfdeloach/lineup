@@ -172,6 +172,8 @@ Priority: **M** = Must · **S** = Should · **L** = Later
 
 ## Notes for Stage 5
 
+Stage numbers refer to the project plan in [`STAGES.md`](STAGES.md).
+
 - Texting (NOT-5, NOT-10, NOT-12) is Later. NOT-13 keeps it cheap to add: a second sender reading the same outbox, plus short text templates beside the email ones. Keep action links short enough to fit in a text.
 - Build the thin slice locally first. Email can go to a local test mailbox (such as Mailpit); no cloud accounts are needed until the system goes onto a real server.
 - Never use real officer names or contact details in fixtures, seeds, tests or screenshots (NFR-14).

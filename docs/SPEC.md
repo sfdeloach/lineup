@@ -6,6 +6,7 @@ Working name: **Lineup**. Owner: the Church Administrator, Saint Andrew's Chapel
 
 Companion documents in this repository:
 
+- [`STAGES.md`](STAGES.md) — the overall project plan (8 stages) and progress.
 - [`REQUIREMENTS.md`](REQUIREMENTS.md) — numbered, testable requirements.
 - [`decisions/0001-stage-4-solution-and-stack.md`](decisions/0001-stage-4-solution-and-stack.md) — Stage 4 decision record: solution choice and stack.
 
