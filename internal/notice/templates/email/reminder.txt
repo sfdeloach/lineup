@@ -1,0 +1,22 @@
+{{define "reminder.subject"}}Reminder: please confirm Communion {{.ShortDate}}, {{.ServiceName}}: {{.PositionName}}{{end}}
+
+{{define "reminder.text"}}
+{{.To.Name}},
+
+You are still scheduled to serve Communion, but haven't confirmed yet:
+
+  {{.When}} ({{.ServiceName}})
+  Position: {{.PositionName}} ({{.Position.Code}})
+  Trays:    {{.Trays}}
+
+Please confirm by {{.DeadlineWhen}}:
+  {{.ConfirmURL}}
+
+If you can't serve, release the position so another officer can take it:
+  {{.ReleaseURL}}
+
+Each link opens a page with one button. Nothing changes until you press it.
+
+Your position guide:
+  {{.GuideURL}}
+{{end}}

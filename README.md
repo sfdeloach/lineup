@@ -58,13 +58,30 @@ go run ./cmd/lineup serve                # web pages + email delivery
 
 The seed holds invented officers and base rosters, plus staff (people who
 aren't officers): one administrator and two viewers, held as role grants,
-and a default day-of lead. Nothing uses the administrator, viewers or
-day-of lead yet; they're there for the notices that come next.
+and a default day-of lead. The administrator gets the deadline summary,
+and viewers get the published and final lineups.
+
+`serve` also runs the scheduler. Every minute it publishes lineups 10
+days before at 9:00 am, reminds unconfirmed men 4 days before at 9:00 am,
+and at 5:00 pm 2 days before freezes the lineup and sends the summary
+(Eastern time). To see it without waiting, move a job's time with a
+setting:
+
+```sh
+go run ./cmd/lineup jobs                         # what runs when (nothing is sent)
+go run ./cmd/lineup settings set publish_days 40 # publish now due; serve runs it within a minute
+go run ./cmd/lineup settings                     # every setting, and which are defaults
+go run ./cmd/lineup pause                        # hold all outgoing email; jobs still run
+go run ./cmd/lineup resume
+go run ./cmd/lineup alerts                       # missed or late runs, failed jobs
+go run ./cmd/lineup alerts ack 1
+```
 
 - Mailpit: <http://localhost:8025>. Open an email and follow its confirm
   or release link.
 - Lineups: <http://127.0.0.1:8080/admin>. This is a development view with
-  no sign-in, reachable only from this machine.
+  no sign-in, reachable only from this machine. It shows open alerts,
+  whether messages are paused, and each service's next scheduled job.
 
 The database is `lineup.db` in the current directory (git-ignored). Delete
 it to start over. Run `go run ./cmd/lineup help` for commands and the

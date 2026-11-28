@@ -15,9 +15,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/db"
+	"github.com/sfdeloach/lineup/internal/flow"
+	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/scheduler"
+	"github.com/sfdeloach/lineup/internal/settings"
 	"github.com/sfdeloach/lineup/internal/web"
 )
 
@@ -100,7 +105,7 @@ func TestEndToEnd(t *testing.T) {
 	w := &outbox.Worker{DB: d, Renderer: notice.Composer{BaseURL: srv.URL},
 		Senders: map[string]outbox.Sender{outbox.Email: rec}, Log: quiet}
 
-	if st, err := w.RunOnce(ctx); err != nil || st.Sent != 39 {
+	if st, err := w.RunOnce(ctx); err != nil || st.Sent != 41 { // 39 men, 2 viewers (NOT-11)
 		t.Fatalf("deliver: %+v %v", st, err)
 	}
 
@@ -157,7 +162,7 @@ func TestEndToEnd(t *testing.T) {
 	for _, want := range []string{
 		"1 confirmed, 19 unconfirmed, 0 open", // 1st service
 		"0 confirmed, 18 unconfirmed, 2 open", // 2nd service: W10 vacant, L1 released
-		"Sent <strong>39</strong>", "Queued <strong>1</strong>",
+		"Sent <strong>41</strong>", "Queued <strong>1</strong>",
 	} {
 		if !strings.Contains(admin, want) {
 			t.Errorf("admin page missing %q", want)
@@ -207,6 +212,173 @@ func TestCLIErrors(t *testing.T) {
 	cli(t, "generate", "-db", dbPath, "2027-01-03")
 	if code, out := cli(t, "generate", "-db", dbPath, "2027-01-03"); code != 1 || !strings.Contains(out, "already exists") {
 		t.Errorf("second generate: %d %q", code, out)
+	}
+}
+
+// GEN-4, NOT-1, NOT-2, NOT-3, NOT-11, REC-1, NFR-7: with no one acting
+// but one man confirming, two weeks of scheduler ticks publish, remind,
+// freeze and summarize, sending each message exactly once.
+func TestScheduledEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "lineup.db")
+	seedFile, _ := filepath.Abs("../../testdata/seed.json")
+	if code, out := cli(t, "seed", "-db", dbPath, "-file", seedFile); code != 0 {
+		t.Fatalf("seed: %s", out)
+	}
+	if code, out := cli(t, "generate", "-db", dbPath, "2027-01-03"); code != 0 {
+		t.Fatalf("generate: %s", out)
+	}
+	d, err := db.OpenMigrated(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+
+	var mu sync.Mutex
+	clock := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC) // day −12
+	now := func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
+	quiet := slog.New(slog.DiscardHandler)
+	srv := httptest.NewServer((&web.Server{DB: d, Now: now, Log: quiet}).Handler())
+	defer srv.Close()
+	rec := &recorder{}
+	w := &outbox.Worker{DB: d, Renderer: notice.Composer{BaseURL: srv.URL, Now: now},
+		Senders: map[string]outbox.Sender{outbox.Email: rec}, Hold: settings.Hold(d), Now: now, Log: quiet}
+	s := &scheduler.Scheduler{DB: d, Runs: flow.Jobs(), Now: now, Log: quiet}
+
+	confirmed := false
+	for ; clock.Before(time.Date(2027, 1, 3, 18, 0, 0, 0, time.UTC)); clock = clock.Add(time.Hour) {
+		if _, err := s.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		// Elder Able confirms the 1st service from his email.
+		if able := rec.to("elder.able@example.org"); !confirmed && len(able) > 0 {
+			confirm, _ := links(t, able[0])
+			resp, err := http.PostForm(confirm, url.Values{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			confirmed = resp.StatusCode == 200
+		}
+	}
+	if !confirmed {
+		t.Fatal("couldn't confirm")
+	}
+
+	its, err := outbox.List(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]int{}
+	for _, it := range its {
+		if it.Status != outbox.Sent {
+			t.Errorf("%s: %s %s", it.SendKey, it.Status, it.LastError)
+		}
+		kinds[it.Kind]++
+	}
+	want := map[string]int{
+		notice.KindAssigned:  39, // every man assigned (NOT-1)
+		notice.KindPublished: 2,  // each viewer, once for the day (NOT-11)
+		notice.KindReminder:  38, // every man but Elder Able's 1st service (NOT-2)
+		notice.KindSummary:   1,  // the one administrator (NOT-3)
+		notice.KindFrozen:    2,  // each viewer (NOT-11)
+	}
+	for k, n := range want {
+		if kinds[k] != n {
+			t.Errorf("%s: %d sent, want %d", k, kinds[k], n)
+		}
+	}
+	if len(rec.msgs) != 82 {
+		t.Errorf("%d messages delivered, want 82", len(rec.msgs))
+	}
+	seen := map[string]bool{}
+	for _, m := range rec.msgs {
+		k := m.To.Address + "|" + m.Subject
+		if seen[k] {
+			t.Errorf("sent twice: %s", k)
+		}
+		seen[k] = true
+	}
+	if as, _ := alert.Open(ctx, d); len(as) != 0 {
+		t.Errorf("alerts on an on-time fortnight: %+v", as)
+	}
+	ss, _ := lineup.Services(ctx, d, "2027-01-03")
+	for _, sv := range ss {
+		if !sv.Frozen() {
+			t.Errorf("service %d not frozen", sv.ServiceNo)
+		}
+	}
+}
+
+// NFR-8, NFR-10: jobs and alerts can be listed from the command line.
+func TestCLIJobsAndAlerts(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "lineup.db")
+	seedFile, _ := filepath.Abs("../../testdata/seed.json")
+	cli(t, "seed", "-db", dbPath, "-file", seedFile)
+	if code, out := cli(t, "jobs", "-db", dbPath); code != 0 || !strings.Contains(out, "No scheduled jobs") {
+		t.Errorf("jobs, none: %d %q", code, out)
+	}
+	day := time.Now().In(lineup.Zone).AddDate(0, 0, 20).Format(lineup.DateLayout)
+	cli(t, "generate", "-db", dbPath, day)
+	code, out := cli(t, "jobs", "-db", dbPath)
+	if code != 0 || strings.Count(out, "pending") != 6 || !strings.Contains(out, "9:00 am") || !strings.Contains(out, "5:00 pm") {
+		t.Errorf("jobs: %d %q", code, out)
+	}
+
+	if code, out := cli(t, "alerts", "-db", dbPath); code != 0 || !strings.Contains(out, "No open alerts") {
+		t.Errorf("alerts, none: %d %q", code, out)
+	}
+	d, _ := db.OpenMigrated(ctx, dbPath)
+	alert.Raise(ctx, d, "k", alert.JobLate, "Sun Jan 3, 2027, morning service 1: the publish ran 2 hours late.", time.Now())
+	d.Close()
+	if code, out := cli(t, "alerts", "-db", dbPath); code != 0 || !strings.Contains(out, "1  ") || !strings.Contains(out, "ran 2 hours late") {
+		t.Errorf("alerts: %d %q", code, out)
+	}
+	if code, out := cli(t, "alerts", "-db", dbPath, "ack", "1"); code != 0 || !strings.Contains(out, "marked seen") {
+		t.Errorf("ack: %d %q", code, out)
+	}
+	if code, _ := cli(t, "alerts", "-db", dbPath, "ack", "1"); code != 1 {
+		t.Error("second ack succeeded")
+	}
+	if code, _ := cli(t, "alerts", "-db", dbPath, "ack", "x"); code != 1 {
+		t.Error("bad ID accepted")
+	}
+}
+
+// CAL-8, NFR-9: settings and the pause switch are CLI commands for now.
+func TestCLISettings(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "lineup.db")
+	code, out := cli(t, "settings", "-db", dbPath)
+	if code != 0 || !strings.Contains(out, "publish_days") || !strings.Contains(out, "(default)") {
+		t.Fatalf("settings: %d %q", code, out)
+	}
+	if code, out := cli(t, "settings", "-db", dbPath, "set", "publish_days", "12"); code != 0 {
+		t.Fatalf("set: %d %q", code, out)
+	}
+	if _, out := cli(t, "settings", "-db", dbPath); !regexp.MustCompile(`publish_days\s+12\s.*set .* by cli`).MatchString(out) {
+		t.Errorf("after set: %q", out)
+	}
+	for _, args := range [][]string{
+		{"settings", "-db", dbPath, "set", "publish_days", "soon"},
+		{"settings", "-db", dbPath, "set", "nope", "1"},
+		{"settings", "-db", dbPath, "frob"},
+	} {
+		if code, out := cli(t, args...); code != 1 {
+			t.Errorf("lineup %v: %d %q", args, code, out)
+		}
+	}
+	if code, out := cli(t, "pause", "-db", dbPath); code != 0 || !strings.Contains(out, "Paused") {
+		t.Errorf("pause: %d %q", code, out)
+	}
+	if _, out := cli(t, "settings", "-db", dbPath); !regexp.MustCompile(`messages_paused\s+true`).MatchString(out) {
+		t.Errorf("not paused: %q", out)
+	}
+	if code, out := cli(t, "resume", "-db", dbPath); code != 0 || !strings.Contains(out, "Resumed") {
+		t.Errorf("resume: %d %q", code, out)
 	}
 }
 

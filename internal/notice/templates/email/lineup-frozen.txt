@@ -1,0 +1,12 @@
+{{define "lineup-frozen.subject"}}Communion lineup final: {{.DateName}}{{end}}
+
+{{define "lineup-frozen.text"}}
+{{.To.Name}},
+
+The confirmation deadline has passed and the Communion lineup for
+{{.DateName}} is now final. Only the administrator and the day-of lead
+can change it from here.
+{{range .Lineups}}
+{{.Name}}
+{{template "lineup.rows.text" .}}{{end}}
+{{end}}

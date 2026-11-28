@@ -1,0 +1,142 @@
+package flow
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/sfdeloach/lineup/internal/lineup"
+	"github.com/sfdeloach/lineup/internal/notice"
+	"github.com/sfdeloach/lineup/internal/scheduler"
+)
+
+// Jobs is what each scheduled job does (GEN-4, NOT-2, NOT-3, REC-1,
+// NOT-11). The scheduler runs each inside the transaction that marks it
+// done, so its changes and its messages are saved together or not at all.
+func Jobs() map[string]scheduler.Run {
+	return map[string]scheduler.Run{
+		scheduler.Publish:  publishJob,
+		scheduler.Reminder: reminderJob,
+		scheduler.Deadline: deadlineJob,
+	}
+}
+
+// publishJob publishes a service automatically (GEN-4). A service
+// already published by hand is left as it is. Once every service on the
+// date is done, viewers get the day's lineup (NOT-11).
+func publishJob(ctx context.Context, tx *sql.Tx, j scheduler.Job, now time.Time) (string, error) {
+	s, err := lineup.GetService(ctx, tx, j.Service.ID)
+	if err != nil {
+		return "", err
+	}
+	var notes []string
+	if s.Status == lineup.Published {
+		notes = append(notes, "already published")
+	} else {
+		n, err := PublishService(ctx, tx, s, now)
+		if err != nil {
+			return "", err
+		}
+		notes = append(notes, fmt.Sprintf("published; queued %d notices", n))
+	}
+	note, err := afterDay(ctx, tx, s, scheduler.Publish, now, notice.KindPublished)
+	return joinNotes(notes, note), err
+}
+
+// reminderJob reminds each man who hasn't confirmed (NOT-2).
+func reminderJob(ctx context.Context, tx *sql.Tx, j scheduler.Job, now time.Time) (string, error) {
+	s, err := lineup.GetService(ctx, tx, j.Service.ID)
+	if err != nil {
+		return "", err
+	}
+	if s.Status != lineup.Published {
+		return "not published; no reminders", nil
+	}
+	as, err := lineup.Assignments(ctx, tx, s.ID)
+	if err != nil {
+		return "", err
+	}
+	n := 0
+	for _, a := range as {
+		if a.State != lineup.Assigned {
+			continue
+		}
+		ok, err := notice.EnqueueReminder(ctx, tx, a, now)
+		if err != nil {
+			return "", err
+		}
+		if ok {
+			n++
+		}
+	}
+	return fmt.Sprintf("queued %d reminders", n), nil
+}
+
+// deadlineJob freezes the lineup (REC-1). Once every service on the date
+// has reached its deadline, administrators get the summary (NOT-3) and
+// viewers the final lineup (NOT-11).
+func deadlineJob(ctx context.Context, tx *sql.Tx, j scheduler.Job, now time.Time) (string, error) {
+	s, err := lineup.GetService(ctx, tx, j.Service.ID)
+	if err != nil {
+		return "", err
+	}
+	var notes []string
+	switch {
+	case s.Status != lineup.Published:
+		notes = append(notes, "not published; not frozen")
+	case s.Frozen():
+		notes = append(notes, "already frozen")
+	default:
+		if err := freeze(ctx, tx, s.ID, now); err != nil {
+			return "", err
+		}
+		notes = append(notes, "frozen")
+	}
+	note, err := afterDay(ctx, tx, s, scheduler.Deadline, now, notice.KindSummary, notice.KindFrozen)
+	return joinNotes(notes, note), err
+}
+
+const stamp = "2006-01-02T15:04:05Z"
+
+// freeze marks a service's lineup frozen (REC-1). What freezing stops
+// (claims, and routing late releases to the lead, CRC-7) comes with
+// release and claim.
+func freeze(ctx context.Context, tx *sql.Tx, serviceID int64, now time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE services SET frozen_at = ? WHERE id = ? AND frozen_at IS NULL`,
+		now.UTC().Format(stamp), serviceID)
+	return err
+}
+
+// afterDay queues a day's notices once no other service on the same date
+// still has this kind of job waiting, so the services on one date share
+// one message per person. It returns a note on what it queued.
+func afterDay(ctx context.Context, tx *sql.Tx, s lineup.Service, kind string, now time.Time, notices ...string) (string, error) {
+	var waiting int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT count(*) FROM jobs j JOIN services v ON v.id = j.service_id
+		WHERE v.date = ? AND v.id <> ? AND j.kind = ? AND j.status = 'pending'`,
+		s.Date, s.ID, kind).Scan(&waiting); err != nil {
+		return "", err
+	}
+	if waiting > 0 {
+		return "", nil // the last service on the date sends them
+	}
+	var notes []string
+	for _, k := range notices {
+		n, err := notice.EnqueueDay(ctx, tx, k, s.Date, now)
+		if err != nil {
+			return "", err
+		}
+		notes = append(notes, fmt.Sprintf("queued %d %s", n, k))
+	}
+	return strings.Join(notes, ", "), nil
+}
+
+func joinNotes(notes []string, more string) string {
+	if more != "" {
+		notes = append(notes, more)
+	}
+	return strings.Join(notes, "; ")
+}

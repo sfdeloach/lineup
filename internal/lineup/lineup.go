@@ -71,7 +71,11 @@ type Service struct {
 	ServiceNo  int
 	DeaconTeam string
 	Status     string
+	FrozenAt   string // UTC, when the lineup froze at the deadline (REC-1); "" before
 }
+
+// Frozen reports whether the lineup has frozen (REC-1).
+func (s Service) Frozen() bool { return s.FrozenAt != "" }
 
 // StartsAt is the moment the service begins.
 func (s Service) StartsAt() (time.Time, error) {
@@ -206,11 +210,12 @@ func recordEvent(ctx context.Context, tx *sql.Tx, assignmentID int64, from, to s
 	return err
 }
 
-const serviceCols = `SELECT id, date, coalesce(start_time, ''), format, service_no, deacon_team, status FROM services`
+const serviceCols = `SELECT id, date, coalesce(start_time, ''), format, service_no, deacon_team, status,
+	coalesce(frozen_at, '') FROM services`
 
 func scanService(s interface{ Scan(...any) error }) (Service, error) {
 	var v Service
-	err := s.Scan(&v.ID, &v.Date, &v.StartTime, &v.Format, &v.ServiceNo, &v.DeaconTeam, &v.Status)
+	err := s.Scan(&v.ID, &v.Date, &v.StartTime, &v.Format, &v.ServiceNo, &v.DeaconTeam, &v.Status, &v.FrozenAt)
 	return v, err
 }
 

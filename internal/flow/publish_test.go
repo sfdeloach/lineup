@@ -36,7 +36,15 @@ func TestPublishQueuesOneNoticePerAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := map[string]bool{}
+	viewers := 0
 	for _, it := range its {
+		if it.Kind == notice.KindPublished { // NOT-11: one per viewer for the day
+			viewers++
+			if it.To.Kind != person.Staff {
+				t.Errorf("lineup to %s", it.To)
+			}
+			continue
+		}
 		if it.Kind != notice.KindAssigned || it.Channel != outbox.Email || it.Status != outbox.Queued || it.To.Kind != person.Officer {
 			t.Errorf("item %+v", it)
 		}
@@ -44,6 +52,9 @@ func TestPublishQueuesOneNoticePerAssignment(t *testing.T) {
 			t.Errorf("duplicate send key %s", it.SendKey)
 		}
 		keys[it.SendKey] = true
+	}
+	if viewers != 2 {
+		t.Errorf("%d viewer lineups queued, want 2", viewers)
 	}
 
 	// Publishing again is refused and queues nothing more.

@@ -16,18 +16,27 @@ import (
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/roster"
+	"github.com/sfdeloach/lineup/internal/settings"
 	"github.com/sfdeloach/lineup/internal/token"
 )
 
 // Notice kinds.
 const (
 	KindAssigned = "assigned" // NOT-1: your position, confirm or release
+	KindReminder = "reminder" // NOT-2: you haven't confirmed yet
 	KindReleased = "released" // ACC-5: confirmation of your release
+
+	// About a whole day's services; see lineups.go.
+	KindSummary   = "deadline-summary" // NOT-3: to administrators at the deadline
+	KindPublished = "lineup-published" // NOT-11: to viewers when published
+	KindFrozen    = "lineup-frozen"    // NOT-11: to viewers at the deadline
 )
 
-// Payload is what an outbox item for a notice carries.
+// Payload is what an outbox item for a notice carries: an assignment for
+// a man's own notices, or a service date for a day's lineup.
 type Payload struct {
-	AssignmentID int64 `json:"assignment_id"`
+	AssignmentID int64  `json:"assignment_id,omitempty"`
+	Date         string `json:"date,omitempty"` // YYYY-MM-DD
 }
 
 // Notice is everything a message needs, independent of channel.
@@ -40,7 +49,15 @@ type Notice struct {
 	ConfirmURL string
 	ReleaseURL string
 	GuideURL   string
+	Deadline   time.Time // the confirmation deadline (reminder)
+
+	// For a day's lineup notices (lineups.go).
+	Date    time.Time // the service date, midnight local
+	Lineups []Lineup  // that day's services, in order
 }
+
+// DeadlineWhen is e.g. "Friday, January 1, 5:00 pm".
+func (n Notice) DeadlineWhen() string { return n.Deadline.Format("Monday, January 2, 3:04 pm") }
 
 // When is the service date and time, e.g. "Sunday, January 3, 2027, 9:30 am".
 func (n Notice) When() string { return n.StartsAt.Format("Monday, January 2, 2006, 3:04 pm") }
@@ -82,6 +99,11 @@ func EnqueueAssigned(ctx context.Context, q outbox.Querier, a lineup.Assignment,
 // token tokenID (one release per token, so one confirmation).
 func EnqueueReleased(ctx context.Context, q outbox.Querier, assignmentID, officerID, tokenID int64, now time.Time) (bool, error) {
 	return enqueue(ctx, q, KindReleased, fmt.Sprintf("released:%d:%d:%d", assignmentID, officerID, tokenID), assignmentID, officerID, now)
+}
+
+// EnqueueReminder queues the NOT-2 reminder for an unconfirmed holder.
+func EnqueueReminder(ctx context.Context, q outbox.Querier, a lineup.Assignment, now time.Time) (bool, error) {
+	return enqueue(ctx, q, KindReminder, fmt.Sprintf("reminder:%d:%d", a.ID, a.OfficerID), a.ID, a.OfficerID, now)
 }
 
 func enqueue(ctx context.Context, q outbox.Querier, kind, key string, assignmentID, officerID int64, now time.Time) (bool, error) {
@@ -139,13 +161,18 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		return Notice{}, fmt.Errorf("%w: %s is inactive", outbox.ErrSkip, o.Name) // NOT-8
 	}
 	switch it.Kind {
-	case KindAssigned, KindReleased:
-		// About an officer's own assignment.
-		if o.Ref.Kind != person.Officer {
-			return Notice{}, fmt.Errorf("notice: %s notice addressed to %s, not an officer", it.Kind, o.Ref)
-		}
-	default:
-		return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
+	case KindAssigned, KindReminder, KindReleased:
+		return c.composeAssignment(ctx, tx, it, o, p)
+	case KindSummary, KindPublished, KindFrozen:
+		return c.composeDay(ctx, tx, it, o, p)
+	}
+	return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
+}
+
+// composeAssignment builds a notice about an officer's own assignment.
+func (c Composer) composeAssignment(ctx context.Context, tx *sql.Tx, it outbox.Item, o person.Person, p Payload) (Notice, error) {
+	if o.Ref.Kind != person.Officer {
+		return Notice{}, fmt.Errorf("notice: %s notice addressed to %s, not an officer", it.Kind, o.Ref)
 	}
 	a, err := lineup.GetAssignment(ctx, tx, p.AssignmentID)
 	if errors.Is(err, lineup.ErrNotFound) {
@@ -169,12 +196,31 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		GuideURL: c.BaseURL + "/guide/" + a.Position.Code}
 
 	switch it.Kind {
-	case KindAssigned:
+	case KindAssigned, KindReminder:
 		if a.OfficerID != o.Ref.ID || (a.State != lineup.Assigned && a.State != lineup.Confirmed) {
 			return Notice{}, fmt.Errorf("%w: %s no longer holds %s", outbox.ErrSkip, o.Name, a.Position.Code)
 		}
 		if !c.now().Before(starts) {
 			return Notice{}, fmt.Errorf("%w: service has started", outbox.ErrSkip)
+		}
+		if it.Kind == KindReminder {
+			// NOT-2: only while unconfirmed, and only before the deadline,
+			// even if it was held (NFR-9) until after.
+			if a.State != lineup.Assigned {
+				return Notice{}, fmt.Errorf("%w: %s has confirmed", outbox.ErrSkip, o.Name)
+			}
+			set, err := settings.Load(ctx, tx)
+			if err != nil {
+				return Notice{}, err
+			}
+			due, err := set.Due(s.Date)
+			if err != nil {
+				return Notice{}, err
+			}
+			if !c.now().Before(due.Deadline) {
+				return Notice{}, fmt.Errorf("%w: the deadline has passed", outbox.ErrSkip)
+			}
+			n.Deadline = due.Deadline
 		}
 		confirm, err := token.New(ctx, tx, a.ID, o.Ref.ID, token.Confirm, starts)
 		if err != nil {
@@ -188,8 +234,6 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		n.ReleaseURL = c.BaseURL + "/a/" + release
 	case KindReleased:
 		// Nothing to check: he released it, and this confirms that.
-	default:
-		return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 	}
 	return n, nil
 }

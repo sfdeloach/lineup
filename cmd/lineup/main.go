@@ -3,7 +3,11 @@
 //	lineup seed     [-file testdata/seed.json]  load officers and base rosters into an empty database
 //	lineup generate [-times 09:30,11:00] DATE   build the morning services for DATE (YYYY-MM-DD)
 //	lineup publish  DATE                        publish DATE's services and queue each man's email
-//	lineup serve                                serve the web pages and deliver queued email
+//	lineup serve                                serve the web pages, run scheduled jobs, deliver email
+//	lineup settings [set KEY VALUE]             list or change a setting (CAL-8)
+//	lineup pause | resume                       hold or release all outgoing messages (NFR-9)
+//	lineup jobs                                 list scheduled jobs and when they run
+//	lineup alerts [ack ID]                      list the administrator's open alerts, or mark one seen
 //
 // Configuration comes from flags, or from these environment variables:
 //
@@ -29,16 +33,20 @@ import (
 	"net/mail"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/db"
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/seed"
+	"github.com/sfdeloach/lineup/internal/settings"
 	"github.com/sfdeloach/lineup/internal/web"
 )
 
@@ -54,7 +62,12 @@ commands:
   seed      load officers and base rosters into an empty database
   generate  build the morning services for a date: lineup generate 2027-01-03
   publish   publish a date's services and queue each man's email
-  serve     serve the web pages and deliver queued email
+  serve     serve the web pages, run scheduled jobs and deliver queued email
+  settings  list settings, or change one: lineup settings set publish_days 10
+  pause     hold every outgoing message in the outbox
+  resume    send held messages again
+  jobs      list scheduled jobs and when they run (nothing is sent)
+  alerts    list open alerts, or mark one seen: lineup alerts ack 3
 
 settings (flags override; run 'lineup <command> -h' for flags):
   LINEUP_DB         database file             (default lineup.db)
@@ -103,7 +116,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&seedFile, "file", seedFile, "seed file")
 	case "generate":
 		fs.StringVar(&times, "times", times, "start times of the 1st and 2nd services, HH:MM,HH:MM")
-	case "publish", "serve":
+	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts":
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -125,6 +138,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdPublish(ctx, c, fs.Args(), stdout)
 	case "serve":
 		err = cmdServe(ctx, c, stderr)
+	case "settings":
+		err = cmdSettings(ctx, c, fs.Args(), stdout)
+	case "pause", "resume":
+		err = cmdPause(ctx, c, cmd == "pause", stdout)
+	case "jobs":
+		err = cmdJobs(ctx, c, stdout)
+	case "alerts":
+		err = cmdAlerts(ctx, c, fs.Args(), stdout)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "lineup %s: %v\n", cmd, err)
@@ -207,6 +228,117 @@ func cmdPublish(ctx context.Context, c config, args []string, out io.Writer) err
 	return nil
 }
 
+// actorCLI marks changes made from the command line, which has no
+// sign-in yet (Stage 7).
+const actorCLI = "cli"
+
+func cmdSettings(ctx context.Context, c config, args []string, out io.Writer) error {
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	switch {
+	case len(args) == 0:
+		es, err := settings.List(ctx, d)
+		if err != nil {
+			return err
+		}
+		for _, e := range es {
+			from := "default"
+			if !e.Default {
+				from = "set " + e.UpdatedAt + " by " + e.UpdatedBy
+			}
+			fmt.Fprintf(out, "%-16s %-6s  %s (%s)\n", e.Key, e.Value, settings.Help[e.Key], from)
+		}
+		return nil
+	case len(args) == 3 && args[0] == "set":
+		if err := settings.Set(ctx, d, args[1], args[2], actorCLI); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Set %s = %s.\n", args[1], args[2])
+		return nil
+	}
+	return errors.New("want no arguments, or: set KEY VALUE")
+}
+
+func cmdPause(ctx context.Context, c config, pause bool, out io.Writer) error {
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if err := settings.SetPaused(ctx, d, pause, actorCLI); err != nil {
+		return err
+	}
+	if pause {
+		fmt.Fprintln(out, "Paused: messages are held in the outbox. Scheduled jobs still run. 'lineup resume' sends them.")
+	} else {
+		fmt.Fprintln(out, "Resumed: held messages will be sent, except any that no longer apply.")
+	}
+	return nil
+}
+
+func cmdJobs(ctx context.Context, c config, out io.Writer) error {
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	now := time.Now()
+	if err := scheduler.Plan(ctx, d, now); err != nil {
+		return err
+	}
+	js, err := scheduler.List(ctx, d, now.In(lineup.Zone).Format(lineup.DateLayout))
+	if err != nil {
+		return err
+	}
+	if len(js) == 0 {
+		fmt.Fprintln(out, "No scheduled jobs. Generate a service first: lineup generate YYYY-MM-DD")
+	}
+	for _, j := range js {
+		fmt.Fprintf(out, "%s %s service %d  %-8s  %s  %-7s %s\n", j.Service.Date, j.Service.Format, j.Service.ServiceNo,
+			j.Kind, j.DueAt.In(lineup.Zone).Format("Mon Jan 2 3:04 pm MST"), j.Status, j.Note)
+	}
+	if s, err := settings.Load(ctx, d); err == nil && s.Paused {
+		fmt.Fprintln(out, "Messages are paused: jobs run, but nothing is sent until 'lineup resume'.")
+	}
+	return nil
+}
+
+func cmdAlerts(ctx context.Context, c config, args []string, out io.Writer) error {
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	switch {
+	case len(args) == 0:
+		as, err := alert.Open(ctx, d)
+		if err != nil {
+			return err
+		}
+		if len(as) == 0 {
+			fmt.Fprintln(out, "No open alerts.")
+		}
+		for _, a := range as {
+			fmt.Fprintf(out, "%d  %s  %s\n", a.ID, a.CreatedAt.In(lineup.Zone).Format("Mon Jan 2 3:04 pm"), a.Message)
+		}
+		return nil
+	case len(args) == 2 && args[0] == "ack":
+		id, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil {
+			return fmt.Errorf("alert ID %q: want a number", args[1])
+		}
+		if err := alert.Ack(ctx, d, id, actorCLI, time.Now()); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Alert %d marked seen.\n", id)
+		return nil
+	}
+	return errors.New("want no arguments, or: ack ID")
+}
+
 func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	log := slog.New(slog.NewTextHandler(logOut, nil))
 	from, err := mail.ParseAddress(c.From)
@@ -227,10 +359,15 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 		DB:       d,
 		Renderer: notice.Composer{BaseURL: strings.TrimRight(c.BaseURL, "/")},
 		Senders:  map[string]outbox.Sender{outbox.Email: outbox.SMTPSender{Addr: c.SMTPAddr, From: *from, ReplyTo: *replyTo}},
+		Hold:     settings.Hold(d), // NFR-9
 		Log:      log,
 	}
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- w.Run(ctx, 5*time.Second) }()
+
+	sched := &scheduler.Scheduler{DB: d, Runs: flow.Jobs(), Log: log}
+	schedDone := make(chan error, 1)
+	go func() { schedDone <- sched.Loop(ctx, time.Minute) }()
 
 	srv := &http.Server{
 		Addr:              c.Addr,
@@ -254,5 +391,5 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return err
 	}
-	return <-workerDone
+	return errors.Join(<-workerDone, <-schedDone)
 }

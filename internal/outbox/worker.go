@@ -18,18 +18,22 @@ import (
 // it may already have gone out (NFR-7); Recover marks it failed so the
 // administrator can be told (NOT-9, not built yet).
 type Worker struct {
-	DB          *sql.DB
-	Renderer    Renderer
-	Senders     map[string]Sender // by channel
-	Now         func() time.Time  // defaults to time.Now
-	MaxAttempts int               // defaults to 5
-	Backoff     time.Duration     // first retry delay, doubling; defaults to 1 minute
-	Log         *slog.Logger      // defaults to slog.Default()
+	DB       *sql.DB
+	Renderer Renderer
+	Senders  map[string]Sender // by channel
+	Now      func() time.Time  // defaults to time.Now
+	// Hold, when set and returning true, pauses delivery: nothing is
+	// claimed or sent, and queued items wait (NFR-9).
+	Hold        func(ctx context.Context) (bool, error)
+	MaxAttempts int           // defaults to 5
+	Backoff     time.Duration // first retry delay, doubling; defaults to 1 minute
+	Log         *slog.Logger  // defaults to slog.Default()
 }
 
-// Stats counts what one run did.
+// Stats counts what one run did. Held is true when delivery was paused.
 type Stats struct {
 	Sent, Skipped, Retried, Failed int
+	Held                           bool
 }
 
 func (w *Worker) now() time.Time {
@@ -80,9 +84,19 @@ func (w *Worker) Recover(ctx context.Context) error {
 	return nil
 }
 
-// RunOnce delivers every item that is due now.
+// RunOnce delivers every item that is due now, unless delivery is held.
 func (w *Worker) RunOnce(ctx context.Context) (Stats, error) {
 	var st Stats
+	if w.Hold != nil {
+		held, err := w.Hold(ctx)
+		if err != nil {
+			return st, err
+		}
+		if held {
+			st.Held = true
+			return st, nil
+		}
+	}
 	for {
 		done, err := w.one(ctx, &st)
 		if err != nil || done {

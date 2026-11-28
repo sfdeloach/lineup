@@ -11,9 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/person"
+	"github.com/sfdeloach/lineup/internal/scheduler"
+	"github.com/sfdeloach/lineup/internal/settings"
 	"github.com/sfdeloach/lineup/internal/token"
 	"github.com/sfdeloach/lineup/internal/web"
 )
@@ -255,5 +259,33 @@ func TestAdminPage(t *testing.T) {
 	}
 	if code, _, _ := f.do(t, "GET", "/admin", "192.0.2.10:50000"); code != http.StatusForbidden {
 		t.Errorf("remote: status %d, want 403", code)
+	}
+}
+
+// NFR-9, NFR-10, REC-1: the administrator page shows open alerts, a
+// paused banner with the held count, frozen lineups and the next job.
+func TestAdminPageSchedulerState(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	code, _, body := f.do(t, "GET", "/admin", "127.0.0.1:50000")
+	if code != http.StatusOK || strings.Contains(body, "Messages are paused") || strings.Contains(body, "<h2>Alerts</h2>") {
+		t.Fatalf("quiet page: %d", code)
+	}
+	if err := scheduler.Plan(ctx, f.d, now); err != nil {
+		t.Fatal(err)
+	}
+	alert.Raise(ctx, f.d, "k", alert.JobLate, "Sun Jan 3, 2027, morning service 1: the publish ran 3 hours late.", now)
+	settings.SetPaused(ctx, f.d, true, "cli")
+	outbox.Enqueue(ctx, f.d, outbox.Item{SendKey: "x", Kind: "test", To: person.StaffRef(1)}, now)
+	f.d.Exec(`UPDATE services SET status = 'published', frozen_at = '2027-01-01T22:00:00Z' WHERE id = ?`, f.ss[0].ID)
+	f.d.Exec(`UPDATE jobs SET status = 'done' WHERE service_id = ?`, f.ss[0].ID)
+
+	_, _, body = f.do(t, "GET", "/admin", "127.0.0.1:50000")
+	want(t, body,
+		"Messages are paused", "1 held in the outbox",
+		"<h2>Alerts</h2>", "the publish ran 3 hours late", "Thu Dec 24, 10:00 am",
+		"published · frozen", "Next: publish, Thu Dec 24, 9:00 am")
+	if strings.Count(body, "Next: ") != 1 {
+		t.Error("a service with every job done shows a next job")
 	}
 }

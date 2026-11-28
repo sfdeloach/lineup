@@ -1,0 +1,12 @@
+{{define "lineup-published.subject"}}Communion lineup published: {{.DateName}}{{end}}
+
+{{define "lineup-published.text"}}
+{{.To.Name}},
+
+The Communion lineup for {{.DateName}} has been published. Each man has
+been asked to confirm or release his position, so it may still change
+until the deadline.
+{{range .Lineups}}
+{{.Name}}
+{{template "lineup.rows.text" .}}{{end}}
+{{end}}

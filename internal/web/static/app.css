@@ -22,6 +22,9 @@ a { color: #0b4f8a; }
 .button.release { background: #fff; color: var(--warn); border: 2px solid var(--warn); }
 .button:focus-visible, a:focus-visible { outline: 3px solid #0b4f8a; outline-offset: 2px; }
 .note, .meta, .small { color: var(--muted); }
+.banner { padding: 0.75rem 1rem; border-radius: 6px; border: 2px solid var(--line); }
+.banner.warn { border-color: var(--warn); color: var(--warn); background: #fdf1f1; }
+.alerts li { margin: 0.25rem 0; }
 .small { font-size: 0.8rem; }
 .counts { display: flex; flex-wrap: wrap; gap: 1.25rem; list-style: none; padding: 0; margin: 0; }
 table.lineup { width: 100%; border-collapse: collapse; font-size: 0.95rem; }

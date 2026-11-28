@@ -2,6 +2,24 @@
 <h1>{{.Title}}</h1>
 <p class="note">Development view: no sign-in, local access only.</p>
 
+{{if .Paused}}
+<p class="banner warn" role="status"><strong>Messages are paused.</strong>
+  {{index .Outbox "queued"}} held in the outbox. Scheduled jobs still run.
+  Run <code>lineup resume</code> to send them.</p>
+{{end}}
+
+{{if .Alerts}}
+<section class="alerts">
+  <h2>Alerts</h2>
+  <ul>
+  {{range .Alerts}}
+    <li><span class="small">{{$.AlertTime .}}</span> {{.Message}}</li>
+  {{end}}
+  </ul>
+  <p class="note">Mark one seen with <code>lineup alerts ack ID</code>.</p>
+</section>
+{{end}}
+
 <section class="outbox">
   <h2>Outbox</h2>
   <ul class="counts">
@@ -16,8 +34,9 @@
 {{range .Services}}
 <section class="service">
   <h2>{{.Detail.When}} · {{.Detail.ServiceName}}</h2>
-  <p class="meta">Team {{.Service.DeaconTeam}} · {{.Service.Status}} ·
+  <p class="meta">Team {{.Service.DeaconTeam}} · {{.Service.Status}}{{if .Service.Frozen}} · frozen{{end}} ·
     {{.Confirmed}} confirmed, {{.Unconfirmed}} unconfirmed, {{.Open}} open</p>
+  {{if .Next}}<p class="meta">Next: {{.Next.Kind}}, {{.NextDue}}</p>{{end}}
   <table class="lineup">
     <thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th><th scope="col">Trays</th><th scope="col">Changed</th></tr></thead>
     <tbody>

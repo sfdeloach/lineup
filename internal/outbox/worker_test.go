@@ -302,3 +302,27 @@ func TestWorkerSendsToStaff(t *testing.T) {
 		t.Errorf("inactive staff item status = %s", it.Status)
 	}
 }
+
+// NFR-9: while held, nothing is claimed or sent; queued items wait and
+// go out once the hold is lifted.
+func TestWorkerHold(t *testing.T) {
+	f := newWorker(t, stubRenderer{})
+	held := true
+	f.w.Hold = func(context.Context) (bool, error) { return held, nil }
+	f.enqueue(t, "a")
+	if st := f.run(t); !st.Held || st.Sent != 0 {
+		t.Errorf("held run: %+v", st)
+	}
+	if it := f.item(t, "a"); it.Status != outbox.Queued || it.Attempts != 0 {
+		t.Errorf("held item %+v", it)
+	}
+	held = false
+	if st := f.run(t); st.Held || st.Sent != 1 {
+		t.Errorf("after the hold: %+v", st)
+	}
+
+	f.w.Hold = func(context.Context) (bool, error) { return false, errors.New("db gone") }
+	if _, err := f.w.RunOnce(context.Background()); err == nil {
+		t.Error("a hold check error was ignored")
+	}
+}

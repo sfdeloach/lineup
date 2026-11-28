@@ -1,0 +1,12 @@
+{{define "deadline-summary.html"}}{{template "lineup.head.html" .}}<p>The confirmation deadline has passed for Communion on {{.DateName}}. The lineup is now frozen. Here is what still needs attention.</p>
+{{range .Lineups}}<h2 style="font-size:20px;margin:24px 0 8px">{{.Name}}</h2>
+{{if .Open}}<p style="margin:8px 0 4px"><strong>Open ({{len .Open}})</strong></p>
+<ul style="margin:0 0 8px">{{range .Open}}<li>{{.Position}} ({{.Code}})</li>{{end}}</ul>
+{{else}}<p style="margin:8px 0">Open: none</p>
+{{end}}{{if .Unconfirmed}}<p style="margin:8px 0 4px"><strong>Unconfirmed ({{len .Unconfirmed}})</strong></p>
+<ul style="margin:0 0 8px">{{range .Unconfirmed}}<li>{{.Position}} ({{.Code}}): {{.Name}}</li>{{end}}</ul>
+{{else}}<p style="margin:8px 0">Unconfirmed: none</p>
+{{end}}{{if .NoLead}}<p style="margin:8px 0;color:#8a1c1c"><strong>Day-of lead: not set.</strong> Choose one before the service.</p>
+{{else}}<p style="margin:8px 0">Day-of lead: {{.Lead}}</p>
+{{end}}{{end}}<p style="font-size:16px;color:#444">Unconfirmed men are still assigned. Contact details are on the administrator pages.</p>
+{{template "lineup.foot.html" .}}{{end}}

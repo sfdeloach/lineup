@@ -1,0 +1,18 @@
+{{define "lineup.rows.html"}}<table style="font-size:16px;border-collapse:collapse;margin:0 0 16px">
+<thead><tr><th scope="col" style="text-align:left;padding:4px 12px 4px 0">Position</th><th scope="col" style="text-align:left;padding:4px 12px 4px 0">Officer</th><th scope="col" style="text-align:left;padding:4px 0">Status</th></tr></thead>
+<tbody>
+{{range .Rows}}<tr><td style="padding:2px 12px 2px 0">{{.Position}} ({{.Code}})</td><td style="padding:2px 12px 2px 0">{{if .Name}}{{.Name}}{{else}}—{{end}}</td><td style="padding:2px 0">{{.Status}}</td></tr>
+{{end}}</tbody>
+</table>
+{{end}}
+
+{{define "lineup.head.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Communion, {{.DateName}}</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+{{end}}
+
+{{define "lineup.foot.html"}}</body>
+</html>
+{{end}}

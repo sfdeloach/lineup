@@ -10,7 +10,7 @@ This is the overall plan Lineup follows, from describing the problem to handing 
 - **Stage 5** (thin slice): done. One morning Sunday runs end to end with invented officers: generate, publish, email through the outbox, confirm or release by link, and an admin view (commits 4146f0d through 300b3e3).
 - **Stage 6** (small steps): in progress. Features, in order:
   1. People and roles as data: done (commits 7421e28, dfabf44).
-  2. The scheduler. Its settings and pause switch are CLI commands at first.
+  2. The scheduler: done (commit 826111f and the code commit after it). Scheduled publish, reminder, freeze and deadline summary, viewer lineups, catch-up with in-app alerts, settings and the pause switch (CLI commands at first).
   3. Release and claim with standby, including its officer pages (claim, standby sign-up and withdraw, the after-deadline prompt to phone the day-of lead). Run the CRC-2 stopwatch test on officers' phones once these pages exist.
   4. Admin screens, as two or three features: people and roles (officers, staff, grants, day-of lead); base rosters and the calendar; lineup overrides and settings. They stay loopback-only until Stage 7. The first one sets the shared UI conventions: layout, form patterns, how HTMX is bundled, and an accessibility baseline (NFR-2).
 

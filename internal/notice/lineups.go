@@ -1,0 +1,164 @@
+package notice
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/sfdeloach/lineup/internal/access"
+	"github.com/sfdeloach/lineup/internal/dayof"
+	"github.com/sfdeloach/lineup/internal/lineup"
+	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/person"
+)
+
+// Lineup is one service's lineup in a day's notice. It holds names only,
+// never contact details (ACC-7).
+type Lineup struct {
+	Service     lineup.Service
+	StartsAt    time.Time
+	Rows        []Row // every position, in order
+	Open        []Row // positions with nobody in them
+	Unconfirmed []Row // men assigned who haven't confirmed
+	Lead        string
+	NoLead      bool // no active day-of lead (DAY-1)
+}
+
+// Name is e.g. "1st service, 9:30 am".
+func (l Lineup) Name() string {
+	return Notice{Service: l.Service}.ServiceName() + ", " + l.StartsAt.Format("3:04 pm")
+}
+
+// Row is one position in a lineup.
+type Row struct {
+	Code     string // "L3"
+	Position string // "Lakeside 3"
+	Name     string // "" when open
+	Status   string // "Confirmed", "Unconfirmed", "Open"
+}
+
+// DateName is e.g. "Sunday, January 3, 2027".
+func (n Notice) DateName() string { return n.Date.Format("Monday, January 2, 2006") }
+
+// roleFor is the role a day's notice is for: administrators get the
+// summary (NOT-3), viewers the lineup (NOT-11).
+func roleFor(kind string) access.Role {
+	if kind == KindSummary {
+		return access.Admin
+	}
+	return access.Viewer
+}
+
+// EnqueueDay queues a day's notice (KindSummary, KindPublished or
+// KindFrozen) to everyone now holding the role it is for, one message
+// each (NOT-6). The send key is per day per person, so the services on
+// one date share one message. It returns the number queued.
+func EnqueueDay(ctx context.Context, q outbox.Querier, kind, date string, now time.Time) (int, error) {
+	if kind != KindSummary && kind != KindPublished && kind != KindFrozen {
+		return 0, fmt.Errorf("notice: %q is not a day notice", kind)
+	}
+	ps, err := access.Holders(ctx, q, roleFor(kind))
+	if err != nil {
+		return 0, err
+	}
+	payload, _ := json.Marshal(Payload{Date: date})
+	n := 0
+	for _, p := range ps {
+		ok, err := outbox.Enqueue(ctx, q, outbox.Item{
+			SendKey: fmt.Sprintf("%s:%s:%s", kind, date, p.Ref), Channel: ChannelFor(p),
+			Kind: kind, To: p.Ref, Payload: payload,
+		}, now)
+		if err != nil {
+			return n, err
+		}
+		if ok {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// composeDay builds a day's notice: every service on the date that isn't
+// cancelled (published ones only, for KindPublished), with its lineup.
+func (c Composer) composeDay(ctx context.Context, tx *sql.Tx, it outbox.Item, o person.Person, p Payload) (Notice, error) {
+	role := roleFor(it.Kind)
+	ok, err := access.Has(ctx, tx, o.Ref, role)
+	if err != nil {
+		return Notice{}, err
+	}
+	if !ok {
+		return Notice{}, fmt.Errorf("%w: %s is no longer %s", outbox.ErrSkip, o.Name, role)
+	}
+	date, err := lineup.ParseDate(p.Date)
+	if err != nil {
+		return Notice{}, fmt.Errorf("notice: payload: %w", err)
+	}
+	n := Notice{Kind: it.Kind, To: o, Date: time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, lineup.Zone)}
+
+	ss, err := lineup.Services(ctx, tx, p.Date)
+	if err != nil {
+		return Notice{}, err
+	}
+	var last time.Time
+	for _, s := range ss {
+		if s.Status == lineup.Cancelled || (it.Kind == KindPublished && s.Status != lineup.Published) {
+			continue
+		}
+		l, err := dayLineup(ctx, tx, s)
+		if err != nil {
+			return Notice{}, err
+		}
+		n.Lineups = append(n.Lineups, l)
+		if l.StartsAt.After(last) {
+			last = l.StartsAt
+		}
+	}
+	if len(n.Lineups) == 0 {
+		return Notice{}, fmt.Errorf("%w: no services left on %s", outbox.ErrSkip, p.Date)
+	}
+	if !c.now().Before(last) {
+		return Notice{}, fmt.Errorf("%w: the services have started", outbox.ErrSkip)
+	}
+	return n, nil
+}
+
+func dayLineup(ctx context.Context, tx *sql.Tx, s lineup.Service) (Lineup, error) {
+	starts, err := s.StartsAt()
+	if err != nil {
+		return Lineup{}, err
+	}
+	l := Lineup{Service: s, StartsAt: starts}
+	as, err := lineup.Assignments(ctx, tx, s.ID)
+	if err != nil {
+		return l, err
+	}
+	for _, a := range as {
+		r := Row{Code: a.Position.Code, Position: fmt.Sprintf("%s %d", a.Position.SideName(), a.Position.Number), Name: a.Name}
+		switch a.State {
+		case lineup.Confirmed:
+			r.Status = "Confirmed"
+		case lineup.Assigned:
+			r.Status = "Unconfirmed"
+			l.Unconfirmed = append(l.Unconfirmed, r)
+		case lineup.Open:
+			r.Status = "Open"
+			l.Open = append(l.Open, r)
+		default:
+			continue
+		}
+		l.Rows = append(l.Rows, r)
+	}
+	lead, err := dayof.Lead(ctx, tx, s.ID)
+	switch {
+	case errors.Is(err, dayof.ErrNoLead):
+		l.NoLead = true
+	case err != nil:
+		return l, err
+	default:
+		l.Lead = lead.Name
+	}
+	return l, nil
+}

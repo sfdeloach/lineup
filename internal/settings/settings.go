@@ -1,0 +1,285 @@
+// Package settings holds what the administrator can change without a
+// restart: when scheduled sends happen (CAL-8) and the switch that
+// pauses all outgoing messages (NFR-9).
+//
+// Values live in the settings table. A key with no row has the default
+// written here, so a fresh database needs no setup and the defaults are
+// in one place.
+package settings
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"maps"
+	"sort"
+	"strconv"
+	"time"
+
+	"github.com/sfdeloach/lineup/internal/lineup"
+)
+
+// Keys.
+const (
+	PublishDays  = "publish_days"  // days before the service the lineup is published (GEN-4)
+	PublishAt    = "publish_at"    // local time of day, HH:MM
+	ReminderDays = "reminder_days" // days before: reminder to unconfirmed men (NOT-2)
+	ReminderAt   = "reminder_at"
+	DeadlineDays = "deadline_days" // days before: freeze and summary (REC-1, NOT-3)
+	DeadlineAt   = "deadline_at"
+	Paused       = "messages_paused" // "true" holds every outgoing message (NFR-9)
+)
+
+// defaults, per SPEC §5: publish 9:00 am on day −10, reminder 9:00 am on
+// day −4, deadline 5:00 pm on day −2, Eastern. Messages not paused.
+var defaults = map[string]string{
+	PublishDays:  "10",
+	PublishAt:    "09:00",
+	ReminderDays: "4",
+	ReminderAt:   "09:00",
+	DeadlineDays: "2",
+	DeadlineAt:   "17:00",
+	Paused:       "false",
+}
+
+// Help describes each key, for the CLI.
+var Help = map[string]string{
+	PublishDays:  "days before the service that the lineup is published",
+	PublishAt:    "time of day (HH:MM, Eastern) the lineup is published",
+	ReminderDays: "days before the service that unconfirmed men are reminded",
+	ReminderAt:   "time of day (HH:MM, Eastern) of the reminder",
+	DeadlineDays: "days before the service of the deadline (freeze and summary)",
+	DeadlineAt:   "time of day (HH:MM, Eastern) of the deadline",
+	Paused:       "true holds every outgoing message in the outbox",
+}
+
+var (
+	// ErrUnknownKey is returned for a key that isn't a setting.
+	ErrUnknownKey = errors.New("settings: unknown key")
+	// ErrInvalid is returned for a value a setting can't take.
+	ErrInvalid = errors.New("settings: invalid value")
+)
+
+// Querier is satisfied by *sql.DB and *sql.Tx.
+type Querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// Clock is a local time of day.
+type Clock struct{ Hour, Minute int }
+
+func (c Clock) String() string { return fmt.Sprintf("%02d:%02d", c.Hour, c.Minute) }
+
+func parseClock(s string) (Clock, error) {
+	t, err := time.Parse(lineup.TimeLayout, s)
+	if err != nil || len(s) != 5 {
+		return Clock{}, fmt.Errorf("%w: %q: want HH:MM", ErrInvalid, s)
+	}
+	return Clock{t.Hour(), t.Minute()}, nil
+}
+
+// Schedule is when a service's scheduled jobs fall: a number of calendar
+// days before the service date, at a local time of day (CAL-8).
+type Schedule struct {
+	PublishDays, ReminderDays, DeadlineDays int
+	PublishAt, ReminderAt, DeadlineAt       Clock
+}
+
+// Settings is every setting, typed.
+type Settings struct {
+	Schedule
+	Paused bool
+}
+
+// Due is when one service's jobs fall.
+type Due struct {
+	Publish, Reminder, Deadline time.Time
+}
+
+// Due works out a service's job times from its date (YYYY-MM-DD). Each
+// counts calendar days back from the date, whatever its weekday, at the
+// time of day in Eastern time, so daylight saving changes between the
+// job and the service don't move it (CAL-7).
+func (s Schedule) Due(date string) (Due, error) {
+	d, err := lineup.ParseDate(date)
+	if err != nil {
+		return Due{}, err
+	}
+	at := func(days int, c Clock) time.Time {
+		return time.Date(d.Year(), d.Month(), d.Day()-days, c.Hour, c.Minute, 0, 0, lineup.Zone)
+	}
+	return Due{
+		Publish:  at(s.PublishDays, s.PublishAt),
+		Reminder: at(s.ReminderDays, s.ReminderAt),
+		Deadline: at(s.DeadlineDays, s.DeadlineAt),
+	}, nil
+}
+
+// raw reads every stored value, over the defaults.
+func raw(ctx context.Context, q Querier) (map[string]string, error) {
+	m := make(map[string]string, len(defaults))
+	maps.Copy(m, defaults)
+	rows, err := q.QueryContext(ctx, `SELECT key, value FROM settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		if _, ok := defaults[k]; ok {
+			m[k] = v
+		}
+	}
+	return m, rows.Err()
+}
+
+// parse turns raw values into Settings and checks they make sense
+// together: publish before the reminder, the reminder before the
+// deadline, and the deadline at least a day before the service.
+func parse(m map[string]string) (Settings, error) {
+	var s Settings
+	var err error
+	days := func(key string) int {
+		if err != nil {
+			return 0
+		}
+		n, e := strconv.Atoi(m[key])
+		if e != nil || n < 0 || n > 60 {
+			err = fmt.Errorf("%w: %s = %q: want whole days, 0 to 60", ErrInvalid, key, m[key])
+		}
+		return n
+	}
+	clock := func(key string) Clock {
+		if err != nil {
+			return Clock{}
+		}
+		c, e := parseClock(m[key])
+		if e != nil {
+			err = fmt.Errorf("%s: %w", key, e)
+		}
+		return c
+	}
+	s.PublishDays, s.PublishAt = days(PublishDays), clock(PublishAt)
+	s.ReminderDays, s.ReminderAt = days(ReminderDays), clock(ReminderAt)
+	s.DeadlineDays, s.DeadlineAt = days(DeadlineDays), clock(DeadlineAt)
+	if err != nil {
+		return s, err
+	}
+	switch m[Paused] {
+	case "true":
+		s.Paused = true
+	case "false":
+	default:
+		return s, fmt.Errorf("%w: %s = %q: want true or false", ErrInvalid, Paused, m[Paused])
+	}
+
+	// Compare the actual moments, for a sample date, so a same-day
+	// publish and reminder are ordered by time of day.
+	due, _ := s.Due("2027-01-03")
+	if !due.Publish.Before(due.Reminder) || !due.Reminder.Before(due.Deadline) {
+		return s, fmt.Errorf("%w: publish must come before the reminder, and the reminder before the deadline", ErrInvalid)
+	}
+	if s.DeadlineDays < 1 {
+		return s, fmt.Errorf("%w: the deadline must be at least 1 day before the service", ErrInvalid)
+	}
+	return s, nil
+}
+
+// Load reads the current settings.
+func Load(ctx context.Context, q Querier) (Settings, error) {
+	m, err := raw(ctx, q)
+	if err != nil {
+		return Settings{}, err
+	}
+	return parse(m)
+}
+
+// Default is the settings with nothing stored.
+func Default() Settings {
+	s, err := parse(defaults)
+	if err != nil {
+		panic(err)
+	}
+	return s
+}
+
+// Entry is one setting as stored or defaulted.
+type Entry struct {
+	Key, Value string
+	Default    bool
+	UpdatedAt  string
+	UpdatedBy  string
+}
+
+// List returns every setting in key order, marking those at their default.
+func List(ctx context.Context, q Querier) ([]Entry, error) {
+	rows, err := q.QueryContext(ctx, `SELECT key, value, updated_at, updated_by FROM settings`)
+	if err != nil {
+		return nil, err
+	}
+	stored := map[string]Entry{}
+	for rows.Next() {
+		var e Entry
+		if err := rows.Scan(&e.Key, &e.Value, &e.UpdatedAt, &e.UpdatedBy); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		stored[e.Key] = e
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var es []Entry
+	for k, v := range defaults {
+		e, ok := stored[k]
+		if !ok {
+			e = Entry{Key: k, Value: v, Default: true}
+		}
+		es = append(es, e)
+	}
+	sort.Slice(es, func(i, j int) bool { return es[i].Key < es[j].Key })
+	return es, nil
+}
+
+// Set changes one setting. The new value is checked against the others,
+// and nothing is stored if the result doesn't make sense. by is the
+// actor making the change.
+func Set(ctx context.Context, q Querier, key, value, by string) error {
+	if _, ok := defaults[key]; !ok {
+		return fmt.Errorf("%w: %q", ErrUnknownKey, key)
+	}
+	m, err := raw(ctx, q)
+	if err != nil {
+		return err
+	}
+	m[key] = value
+	if _, err := parse(m); err != nil {
+		return err
+	}
+	_, err = q.ExecContext(ctx, `
+		INSERT INTO settings (key, value, updated_by) VALUES (?, ?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by,
+		    updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, key, value, by)
+	return err
+}
+
+// SetPaused turns the pause switch on or off (NFR-9).
+func SetPaused(ctx context.Context, q Querier, paused bool, by string) error {
+	return Set(ctx, q, Paused, strconv.FormatBool(paused), by)
+}
+
+// Hold reports whether outgoing messages are paused, for outbox.Worker.Hold
+// (NFR-9). It reads the switch on every call, so pausing needs no restart.
+func Hold(q Querier) func(ctx context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		s, err := Load(ctx, q)
+		return s.Paused, err
+	}
+}

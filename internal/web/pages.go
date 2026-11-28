@@ -5,10 +5,13 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/roster"
+	"github.com/sfdeloach/lineup/internal/scheduler"
+	"github.com/sfdeloach/lineup/internal/settings"
 )
 
 // guideData is a position guide page.
@@ -39,12 +42,28 @@ type adminService struct {
 	Confirmed   int
 	Unconfirmed int
 	Open        int
+	Next        *scheduler.Job // the next scheduled job, if any
+}
+
+// NextDue is when the next job runs, e.g. "Wed Dec 30, 9:00 am".
+func (a adminService) NextDue() string {
+	if a.Next == nil {
+		return ""
+	}
+	return a.Next.DueAt.In(lineup.Zone).Format("Mon Jan 2, 3:04 pm")
 }
 
 type adminData struct {
 	Title    string
 	Services []adminService
 	Outbox   map[string]int
+	Alerts   []alert.Alert // open alerts (NFR-10)
+	Paused   bool          // outgoing messages held (NFR-9)
+}
+
+// AlertTime is when an alert was raised, Eastern.
+func (adminData) AlertTime(a alert.Alert) string {
+	return a.CreatedAt.In(lineup.Zone).Format("Mon Jan 2, 3:04 pm")
 }
 
 // admin shows every upcoming lineup with each position's man, status and
@@ -58,6 +77,27 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := adminData{Title: "Lineups", Outbox: map[string]int{}}
+	js, err := scheduler.List(ctx, s.DB, today)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	next := map[int64]*scheduler.Job{}
+	for i, j := range js {
+		if j.Status == scheduler.Pending && next[j.Service.ID] == nil {
+			next[j.Service.ID] = &js[i]
+		}
+	}
+	if d.Alerts, err = alert.Open(ctx, s.DB); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	set, err := settings.Load(ctx, s.DB)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	d.Paused = set.Paused
 	for _, sv := range ss {
 		as, err := lineup.Assignments(ctx, s.DB, sv.ID)
 		if err != nil {
@@ -65,7 +105,8 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		starts, _ := sv.StartsAt()
-		a := adminService{Service: sv, Detail: notice.Notice{Service: sv, StartsAt: starts}, Assignments: as}
+		a := adminService{Service: sv, Detail: notice.Notice{Service: sv, StartsAt: starts}, Assignments: as,
+			Next: next[sv.ID]}
 		for _, x := range as {
 			switch x.State {
 			case lineup.Confirmed:

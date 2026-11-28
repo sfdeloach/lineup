@@ -49,8 +49,8 @@ func TestPublishDeliverRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Sent != 39 {
-		t.Fatalf("stats %+v, want 39 sent", st)
+	if st.Sent != 41 {
+		t.Fatalf("stats %+v, want 41 sent (39 men, 2 viewers)", st)
 	}
 
 	// Each message has one recipient; REs get one message per service.
