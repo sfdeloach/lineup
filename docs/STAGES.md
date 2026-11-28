@@ -8,8 +8,15 @@ This is the overall plan Lineup follows, from describing the problem to handing 
 - **Stage 3** (spec): done; see [`REQUIREMENTS.md`](REQUIREMENTS.md).
 - **Stage 4** (options and stack): done; see [`decisions/0001-stage-4-solution-and-stack.md`](decisions/0001-stage-4-solution-and-stack.md).
 - **Stage 5** (thin slice): done. One morning Sunday runs end to end with invented officers: generate, publish, email through the outbox, confirm or release by link, and an admin view (commits 4146f0d through 300b3e3).
-- **Stage 6** (small steps): next. People and roles as data, then the scheduler, then release and claim. Admin sign-in is in Stage 7.
-- **Stages 7–8** (hardening, running it long term and handoff): not started.
+- **Stage 6** (small steps): in progress. Features, in order:
+  1. People and roles as data: done (commits 7421e28, dfabf44).
+  2. The scheduler. Its settings and pause switch are CLI commands at first.
+  3. Release and claim with standby, including its officer pages (claim, standby sign-up and withdraw, the after-deadline prompt to phone the day-of lead). Run the CRC-2 stopwatch test on officers' phones once these pages exist.
+  4. Admin screens, as two or three features: people and roles (officers, staff, grants, day-of lead); base rosters and the calendar; lineup overrides and settings. They stay loopback-only until Stage 7. The first one sets the shared UI conventions: layout, form patterns, how HTMX is bundled, and an accessibility baseline (NFR-2).
+
+  Each feature includes the pages it needs. The day-of check-in view (DAY-2, DAY-3) is placed when release and claim is planned, once it's decided whether the day-of lead gets in by a scoped link or by signing in.
+- **Stage 7** (hardening): not started. Sign-in, sessions, CSRF and the role × action test (ACC-1) wrap the admin screens built in Stage 6, then secrets, backups with a tested restore, logging and updates.
+- **Stage 8** (running it long term and handoff): not started. The runbook (NFR-11) is written against the real admin screens.
 
 ## 1. Describe the current process (problem only, no solutions yet)
 
