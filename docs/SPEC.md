@@ -1,6 +1,6 @@
 # Lineup — Communion Server Coordination
 
-## Current State, Problem Definition, and Decisions (Last updated: 2026-11-27, after Stage 4)
+## Current State, Problem Definition, and Decisions (Last updated: 2026-11-28, Stage 6)
 
 Working name: **Lineup**. Owner: the Church Administrator, Saint Andrew's Chapel (SAC), Sanford, Florida.
 
@@ -125,12 +125,15 @@ Communication today is almost entirely email, with an occasional phone call.
   - Maintains officers, base rosters, calendar and overrides, position guides, evening preacher and pastor availability, and the evening rotation order.
   - Can act on behalf of anyone and override anything.
   - **One administrator at launch.** More can be added later without code changes: roles are data, and the last administrator can't be removed.
+  - The administrator may be an officer or a staff member (see below).
 - **Officer:**
   - Confirms, releases, and claims positions; volunteers for standby; sees his position guide and the full lineup with fill status.
   - Deacons see, confirm, release, claim, and volunteer for morning services only. They do not use the application for evening services, except a deacon the administrator assigns to an evening position, who sees that service only.
 - **Pastor (TE):** sees the lineup; the administrator enters his evening availability.
 - **Viewer** (pastoral assistants): read-only lineup; receives the published and frozen lineup.
-- **Day-of lead:** a default man, changeable for any service. Has a check-in view and the standby list.
+- **Day-of lead:** a default man, changeable for any service. Has a check-in view and the standby list. He is an active officer.
+- **Staff** (Stage 6): people who use Lineup but aren't officers, such as the pastoral assistants and the Church Administrator. Lineup keeps only their name, email and an active flag. Staff can never serve, stand by or claim a position.
+- **How roles are stored** (Stage 6): administrator and viewer are role grants held as data. Administrator can be granted to an officer or a staff member; viewer to staff only. Officer, pastor and office (TE, RE, deacon) come from the officer record. The day-of lead is set per service. Permission checks test the role, never a person.
 
 ## 5. Decisions
 
@@ -144,7 +147,7 @@ Communication today is almost entirely email, with an occasional phone call.
   - **Morning:** (1) that service's standby volunteers, all at once; (2) after 24 hours unclaimed, the on-duty team's deacons; (3) after another 24 hours, the off-duty deacons. REs are not notified, but any eligible RE or deacon may claim an open morning position from the lineup.
   - **Evening:** (1) that service's standby volunteers, all at once; (2) after 24 hours unclaimed, all available REs not already serving. TE changes are made by the administrator; deacons only by administrator override.
   - Within 72 hours of the service, each 24-hour wait shortens to 4 hours.
-  - **After the Friday deadline**, a release goes directly to the administrator and the day-of lead by email, and the man releasing is shown the day-of lead's name with a tap-to-call button and asked to phone him.
+  - **After the deadline**, a release goes directly to the administrator and the day-of lead by email, and the man releasing is shown the day-of lead's name with a tap-to-call button and asked to phone him. This is the one place an officer sees another man's phone number (a deliberate exception to ACC-7, Stage 6): only the day-of lead's mobile, only on that release page, only to the man releasing a position in that service, and only until the service ends.
 - **Standby list:** men volunteer directly for each service (morning: REs and deacons; evening: REs only); the administrator can override.
   - Cap per service: 3 morning, 2 evening.
   - Target per service: 2 morning, 1 evening; the administrator is alerted at the deadline if below target.
@@ -159,15 +162,17 @@ Communication today is almost entirely email, with an occasional phone call.
   - If no RE is available, the administrator may assign a deacon to an evening position as a manual override.
 - **Schedule for a Sunday service:**
 
-  | When                      | What happens                                                                        |
-  | ------------------------- | ----------------------------------------------------------------------------------- |
-  | 10 days before            | Lineup published                                                                    |
-  | 4 days before (Wednesday) | Reminder to anyone unconfirmed                                                      |
-  | 2 days before (Friday)    | Confirmation deadline; lineup frozen; anything unresolved goes to the administrator |
-  | Day of                    | Day-of lead uses the check-in view and the standby list                             |
-  - The same offsets apply to services on other days, such as Maundy Thursday.
+  | When                                | What happens                                                                        |
+  | ----------------------------------- | ----------------------------------------------------------------------------------- |
+  | 10 days before, 9:00 am             | Lineup published                                                                    |
+  | 4 days before (Wednesday), 9:00 am  | Reminder to anyone unconfirmed                                                      |
+  | 2 days before (Friday), 5:00 pm     | Confirmation deadline; lineup frozen; anything unresolved goes to the administrator |
+  | Day of                              | Day-of lead uses the check-in view and the standby list                             |
+  - Times are Eastern. The offsets and times of day are settings; these are the defaults (Stage 6).
+  - The same offsets apply to services on other days, such as Maundy Thursday: they count calendar days back from the service date. "The deadline" means 2 days before; for a Sunday service that is the Friday.
+  - **Link lifetimes** (Stage 6): confirm and release links expire when the service starts. Claim links stop working once the position is filled, and at the deadline, when the lineup freezes. Standby sign-up and withdraw links expire when the service starts.
 
-- **Records:** the lineup freezes at the Friday deadline (changes after that by the administrator or day-of lead only, logged). The frozen lineup is deleted 30 days after the service. Check-in marks are deleted after the day of the service. Only the evening rotation order is kept permanently. No attendance, lateness, or no-show records. Fallback-packet copies older than 30 days are deleted.
+- **Records:** the lineup freezes at the deadline (changes after that by the administrator or day-of lead only, logged). The frozen lineup is deleted 30 days after the service, together with its history of changes, including administrator overrides. The 12-month audit log covers changes to people, roles, rosters, the calendar and settings; it records who and what by ID and name, never contact details (Stage 6). Check-in marks are deleted after the day of the service. Only the evening rotation order is kept permanently. No attendance, lateness, or no-show records. Fallback-packet copies older than 30 days are deleted.
 - **Communication:** **email only**, every message individually addressed, from a church role address. Text messaging is deferred; the design keeps it easy to add (see the [Stage 4 decision record](decisions/0001-stage-4-solution-and-stack.md)). Tap-to-call and tap-to-text buttons open the user's own phone apps; they are not system texting.
 - **Continuity:** if Lineup cannot be maintained, SAC reverts to the email process in §1.5. Lineup keeps a **fallback packet** current outside itself (officers with contacts, both base rosters, upcoming lineups, the rotation order), delivered to a restricted church mailbox, with copies older than 30 days deleted. The church keeps its account and break-glass arrangements privately.
 - **Budget:** running costs of **$25 per month or less**; projected about $7–8.
