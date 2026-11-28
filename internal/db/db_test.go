@@ -127,6 +127,9 @@ func TestOutboxRecipientsMigrationKeepsRows(t *testing.T) {
 		}
 		got = append(got, r)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 ||
 		got[0] != (row{"assigned:1:7", "queued", "", `{"assignment_id":1}`, 7, nil, 0}) ||
 		got[1] != (row{"assigned:2:7", "sent", "<1@example.org>", "{}", 7, nil, 1}) {
