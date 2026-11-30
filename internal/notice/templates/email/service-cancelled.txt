@@ -1,0 +1,15 @@
+{{define "service-cancelled.subject"}}{{if .SameDay}}New time{{else if .Moved}}Moved to {{.MovedToShort}}{{else}}Cancelled{{end}}: Communion, {{.ServiceName}}, {{.ShortDate}}{{end}}
+
+{{define "service-cancelled.text"}}
+{{.To.Name}},
+
+{{if .SameDay}}This Communion service has moved to a new time on the same day:{{else if .Moved}}This Communion service has moved to {{.MovedToDate}}:{{else}}This Communion service has been cancelled:{{end}}
+
+  {{.When}} ({{.ServiceName}})
+
+{{if .OnStandby}}You were on standby for it. You no longer need to stand by.{{else}}You were serving at {{.PositionName}}. You no longer need to serve at this service.{{end}}
+
+Links in earlier emails about this service no longer work.
+{{if .Moved}}
+The lineup for the new {{if .SameDay}}time{{else}}date{{end}} is drawn up afresh from the base roster. If you are in it, you'll get an email with your position when it is published.
+{{end}}{{end}}

@@ -129,8 +129,30 @@ func migrateTo(ctx context.Context, d *sql.DB, max int) error {
 	return nil
 }
 
+// fkOff marks a migration that must run with foreign keys off: one that
+// rebuilds a table other tables refer to. With them on, dropping the old
+// table would delete every row that refers to it (ON DELETE CASCADE).
+const fkOff = "-- lineup:foreign-keys-off"
+
 func apply(ctx context.Context, d *sql.DB, m migration) error {
-	tx, err := d.BeginTx(ctx, nil)
+	// One connection for the whole migration, so the pragma below
+	// applies to it. foreign_keys can't change inside a transaction.
+	conn, err := d.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	off := strings.HasPrefix(m.sql, fkOff)
+	if off {
+		if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+			return err
+		}
+		// Turned back on whatever happens, before the connection goes
+		// back to the pool.
+		defer conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA foreign_keys = ON`)
+	}
+
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -146,6 +168,18 @@ func apply(ctx context.Context, d *sql.DB, m migration) error {
 	}
 	if _, err := tx.ExecContext(ctx, m.sql); err != nil {
 		return fmt.Errorf("migration %s: %w", m.name, err)
+	}
+	if off {
+		// Nothing may be left pointing at a row that isn't there.
+		rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
+		if err != nil {
+			return err
+		}
+		bad := rows.Next()
+		rows.Close()
+		if bad {
+			return fmt.Errorf("migration %s: foreign key check failed", m.name)
+		}
 	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, m.version, m.name); err != nil {

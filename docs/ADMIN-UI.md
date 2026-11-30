@@ -2,8 +2,8 @@
 
 How Lineup's admin screens are built, so each new one works the same way.
 Set in Stage 6 with the people-and-roles screens (officers, staff,
-roles, day-of leads, audit log). The rosters, calendar, lineup override
-and settings screens follow it.
+roles, day-of leads, audit log), and followed by the rosters and
+calendar screens. The lineup override and settings screens follow it.
 
 ## Where things live
 
@@ -75,6 +75,17 @@ POST → parseForm (64 KB limit, fields trimmed)
   such as deactivating an officer: a GET page that says exactly what will
   happen, then one POST button. Changes that are easy to undo (a role,
   a staff member's active flag) are one button.
+- **Confirming a submitted form.** When whether a change needs
+  confirming depends on what was typed (a calendar change that would
+  cancel a published lineup, CAL-5), the POST itself answers with the
+  confirmation page (200) instead of saving. The page says what will
+  happen and who will be told, carries the submitted values in hidden
+  fields, and has one button that posts them again with `confirm=1`.
+  The domain function works it out inside a transaction and rolls back,
+  so nothing is changed or logged until then (`admin.NeedsConfirm`).
+- Path patterns must not overlap: `net/http` refuses two patterns that
+  both match one path with neither more specific (Ligonier Sunday lives
+  at `/admin/ligonier/{year}`, not under `/admin/calendar/{key}`).
 - Forms carry `novalidate`: the server's messages are the only ones, so
   they read the same on every browser.
 

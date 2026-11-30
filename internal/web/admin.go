@@ -13,6 +13,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/admin"
+	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/check"
 	"github.com/sfdeloach/lineup/internal/lineup"
 )
@@ -32,7 +33,8 @@ import (
 // shared admin parts (nav, form fields, error summary).
 var adminPages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{"admin", "officers", "officer", "deactivate", "staff-list", "staff", "roles", "leads", "audit"} {
+	for _, name := range []string{"admin", "officers", "officer", "deactivate", "staff-list", "staff", "roles", "leads", "audit",
+		"rosters", "homes", "calendar", "occasion", "ligonier", "calendar-confirm"} {
 		m[name] = template.Must(template.New("").Funcs(adminFuncs).ParseFS(templateFS,
 			"templates/layout.html", "templates/admin-parts.html", "templates/"+name+".html"))
 	}
@@ -109,6 +111,14 @@ var done = map[string]string{
 	"granted":             "Role granted.",
 	"revoked":             "Role revoked.",
 	"lead-saved":          "Day-of lead saved.",
+	"roster-saved":        "Base roster saved. Lineups generated from now on follow it.",
+	"homes-saved":         "Home positions saved. Lineups generated from now on follow them.",
+	"drafts-rebuilt":      "Draft lineups rebuilt from the rosters.",
+	"occasion-saved":      "Calendar changed. Its lineups follow.",
+	"occasion-reset":      "Back on the rule. Its lineups follow.",
+	"occasion-added":      "Service added.",
+	"occasion-removed":    "Service removed.",
+	"ligonier-saved":      "Ligonier Sunday saved.",
 }
 
 func (s *Server) page(r *http.Request, title, section string) Page {
@@ -142,7 +152,11 @@ func (s *Server) renderAdmin(w http.ResponseWriter, status int, name string, dat
 // page that follows doesn't repeat the change.
 func redirect(w http.ResponseWriter, r *http.Request, path, doneKey string) {
 	if doneKey != "" {
-		path += "?done=" + doneKey
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		path += sep + "done=" + doneKey
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }
@@ -294,9 +308,10 @@ var adminFuncs = template.FuncMap{
 	"prepend": func(v, label string, os []Option) []Option {
 		return append([]Option{{v, label}}, os...)
 	},
-	"grantList": func(rows []access.GrantRow, role string) grantList { return grantList{rows, role} },
-	"phone":     displayMobile,
-	"tel":       func(m string) template.URL { return template.URL("tel:" + m) },
+	"rebuildData": func(ss []lineup.Service, back string) rebuildData { return rebuildData{ss, back} },
+	"grantList":   func(rows []access.GrantRow, role string) grantList { return grantList{rows, role} },
+	"phone":       displayMobile,
+	"tel":         func(m string) template.URL { return template.URL("tel:" + m) },
 	"when": func(s lineup.Service) string {
 		t, err := s.StartsAt()
 		if err != nil {
@@ -304,6 +319,8 @@ var adminFuncs = template.FuncMap{
 		}
 		return t.Format("Mon Jan 2, 2006, 3:04 pm")
 	},
+	// when2 is an occasion's date and times, e.g. "Sun Jan 3, 2027 at 9:30 am and 11:00 am".
+	"when2": func(o calendar.Occasion) string { return longDate(o.Date) + " at " + times(o.Times) },
 	"service_name": func(s lineup.Service) string {
 		if s.Format == "evening" {
 			return "Evening service"
@@ -358,11 +375,32 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	r("POST /admin/leads/{service}", s.leadService)
 
 	r("GET /admin/audit", s.auditLog)
+
+	r("GET /admin/rosters/{team}", s.rosterShow)
+	r("POST /admin/rosters/{team}", s.rosterSave)
+	r("GET /admin/rosters/homes", s.homesShow)
+	r("POST /admin/rosters/homes", s.homesSave)
+	r("POST /admin/rosters/rebuild", s.rebuildDrafts)
+
+	r("GET /admin/calendar", s.calendarView)
+	r("GET /admin/calendar/new", s.occasionNew)
+	r("POST /admin/calendar", s.occasionAdd)
+	r("GET /admin/ligonier/{year}", s.ligonierShow)
+	r("POST /admin/ligonier/{year}", s.ligonierSave)
+	r("GET /admin/calendar/{key}", s.occasionShow)
+	r("POST /admin/calendar/{key}", s.occasionSave)
+	r("POST /admin/calendar/{key}/reset", s.occasionReset)
+	r("POST /admin/calendar/{key}/remove", s.occasionRemove)
 }
 
 type navItem struct {
 	Href, Label string
 	Current     bool
+}
+
+type rebuildData struct {
+	Drafts []lineup.Service
+	Back   string
 }
 
 type grantList struct {

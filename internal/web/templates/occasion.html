@@ -1,0 +1,39 @@
+{{define "content"}}
+<h1>{{if .Adding}}Add a service{{else}}{{.Occasion.Name}}{{end}}</h1>
+{{template "status" .}}
+<p><a href="/admin/calendar">Back to the calendar</a></p>
+{{if not .Adding}}
+<dl class="detail">
+  <div><dt>Now</dt><dd>{{if eq .Occasion.Source "cancelled"}}Cancelled{{else}}{{when2 .Occasion}}{{end}}</dd></div>
+  <div><dt>From</dt><dd>{{.Source}}</dd></div>
+  {{with .Rule}}<div><dt>The rule</dt><dd>{{.}}</dd></div>{{end}}
+</dl>
+<p>If the lineup is already published, you'll be shown who will be told before anything changes. A moved lineup is drawn up afresh for the new date.</p>
+{{else}}
+<p>For a service the rule doesn't give, such as one moved for Christmas. Its lineup is generated from the base roster for its month.</p>
+{{end}}
+<form method="post" action="{{.Action}}" novalidate>
+  {{template "csrf" .}}
+  {{if and (not .Adding) (ne .Occasion.Kind "added")}}
+  {{template "radios" (field .Form "action" "What to do" "" | required | options "change" "Keep it, with the date and times below" "cancel" "Cancel it")}}
+  {{end}}
+  {{template "input" (field .Form "date" "Date" "date" | required | hint "The day of the service, such as Sunday, January 10, 2027.")}}
+  {{template "radios" (field .Form "format" "Format" "" | required | options "morning" "Morning format (positions 1–10, from the base roster)" "evening" "Evening format")}}
+  {{template "input" (field .Form "time1" "Start time, 1st service" "time" | required | hint "Eastern time.")}}
+  {{template "input" (field .Form "time2" "Start time, 2nd service" "time" | hint "Morning format only. Leave it blank for one service.")}}
+  <button type="submit" class="button confirm">{{if .Adding}}Add the service{{else}}Save{{end}}</button>
+</form>
+{{if not .Adding}}
+  {{if eq .Occasion.Kind "added"}}
+  <form method="post" action="/admin/calendar/{{.Occasion.Key}}/remove" class="inline" novalidate>
+    {{template "csrf" .}}
+    <button type="submit" class="button release">Remove this service</button>
+  </form>
+  {{else if ne .Occasion.Source "rule"}}
+  <form method="post" action="/admin/calendar/{{.Occasion.Key}}/reset" class="inline" novalidate>
+    {{template "csrf" .}}
+    <button type="submit" class="button">Put it back on the rule</button>
+  </form>
+  {{end}}
+{{end}}
+{{end}}

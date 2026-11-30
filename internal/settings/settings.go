@@ -1,7 +1,8 @@
 // Package settings holds what the administrator can change without a
 // restart: when scheduled sends happen (CAL-8), the switch that pauses
-// all outgoing messages (NFR-9), and how long the audit log is kept
-// (ACC-8). Every change is recorded in the audit log.
+// all outgoing messages (NFR-9), how long the audit log is kept (ACC-8),
+// and the calendar's default start times and how far ahead lineups are
+// generated (CAL-1). Every change is recorded in the audit log.
 //
 // Values live in the settings table. A key with no row has the default
 // written here, so a fresh database needs no setup and the defaults are
@@ -16,9 +17,11 @@ import (
 	"maps"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/lineup"
 )
 
@@ -32,6 +35,10 @@ const (
 	DeadlineAt   = "deadline_at"
 	Paused       = "messages_paused" // "true" holds every outgoing message (NFR-9)
 	AuditMonths  = "audit_months"    // months the audit log is kept (ACC-8)
+	GenerateDays = "generate_days"   // days before the service its draft lineup is generated (GEN-1)
+	MorningTimes = "morning_times"   // the rule's 1st and 2nd morning service times, HH:MM,HH:MM (CAL-1)
+	EveningAt    = "evening_at"      // the rule's evening service time
+	MaundyAt     = "maundy_at"       // the rule's Maundy Thursday service time
 )
 
 // defaults, per SPEC §5: publish 9:00 am on day −10, reminder 9:00 am on
@@ -45,6 +52,10 @@ var defaults = map[string]string{
 	DeadlineAt:   "17:00",
 	Paused:       "false",
 	AuditMonths:  "12",
+	GenerateDays: "14",
+	MorningTimes: "09:30,11:00",
+	EveningAt:    "18:00",
+	MaundyAt:     "19:00",
 }
 
 // Help describes each key, for the CLI.
@@ -57,6 +68,10 @@ var Help = map[string]string{
 	DeadlineAt:   "time of day (HH:MM, Eastern) of the deadline",
 	Paused:       "true holds every outgoing message in the outbox",
 	AuditMonths:  "months the audit log is kept (1 to 120)",
+	GenerateDays: "days before the service that its draft lineup is generated from the base roster (at least publish_days)",
+	MorningTimes: "start times of the 1st and 2nd morning services by the calendar rule (HH:MM,HH:MM, Eastern)",
+	EveningAt:    "start time of the evening service by the calendar rule (HH:MM, Eastern)",
+	MaundyAt:     "start time of the Maundy Thursday service by the calendar rule (HH:MM, Eastern)",
 }
 
 var (
@@ -96,8 +111,10 @@ type Schedule struct {
 // Settings is every setting, typed.
 type Settings struct {
 	Schedule
-	Paused      bool
-	AuditMonths int
+	Paused       bool
+	AuditMonths  int
+	GenerateDays int
+	Calendar     calendar.Defaults // the rule's start times
 }
 
 // Due is when one service's jobs fall.
@@ -190,6 +207,28 @@ func parse(m map[string]string) (Settings, error) {
 	}
 	s.AuditMonths = n
 
+	s.GenerateDays = days(GenerateDays)
+	mt := strings.Split(m[MorningTimes], ",")
+	if len(mt) != 2 {
+		err = fmt.Errorf("%w: %s = %q: want two times, HH:MM,HH:MM", ErrInvalid, MorningTimes, m[MorningTimes])
+	}
+	var m1, m2 Clock
+	if err == nil {
+		m1, m2 = clockOf(MorningTimes, mt[0], &err), clockOf(MorningTimes, mt[1], &err)
+	}
+	ev, md := clock(EveningAt), clock(MaundyAt)
+	if err != nil {
+		return s, err
+	}
+	if m2.String() <= m1.String() {
+		return s, fmt.Errorf("%w: %s: the 2nd service must start after the 1st", ErrInvalid, MorningTimes)
+	}
+	s.Calendar = calendar.Defaults{Morning: []string{m1.String(), m2.String()}, Evening: ev.String(), Maundy: md.String()}
+	if s.GenerateDays < s.PublishDays {
+		return s, fmt.Errorf("%w: %s (%d) must be at least %s (%d), so a lineup is generated before it is published",
+			ErrInvalid, GenerateDays, s.GenerateDays, PublishDays, s.PublishDays)
+	}
+
 	// Compare the actual moments, for a sample date, so a same-day
 	// publish and reminder are ordered by time of day.
 	due, _ := s.Due("2027-01-03")
@@ -200,6 +239,17 @@ func parse(m map[string]string) (Settings, error) {
 		return s, fmt.Errorf("%w: the deadline must be at least 1 day before the service", ErrInvalid)
 	}
 	return s, nil
+}
+
+func clockOf(key, v string, err *error) Clock {
+	if *err != nil {
+		return Clock{}
+	}
+	c, e := parseClock(v)
+	if e != nil {
+		*err = fmt.Errorf("%s: %w", key, e)
+	}
+	return c
 }
 
 // Load reads the current settings.

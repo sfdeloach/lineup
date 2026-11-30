@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>Ligonier Sunday {{.Year}}</h1>
+{{template "status" .}}
+<p><a href="/admin/calendar?from={{.Year}}-01">Back to the calendar</a></p>
+<p>If Ligonier Sunday falls on a month's 1st Sunday, that month's morning Communion moves to the 2nd Sunday. The evening stays on the 3rd Sunday.</p>
+<form method="post" action="/admin/ligonier/{{.Year}}" novalidate>
+  {{template "csrf" .}}
+  {{template "input" (field .Form "date" "Ligonier Sunday" "date" | hint (printf "A Sunday in %d. Leave it blank to clear it." .Year))}}
+  <button type="submit" class="button confirm">Save</button>
+</form>
+{{end}}

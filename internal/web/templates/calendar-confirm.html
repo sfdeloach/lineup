@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1>Confirm the change</h1>
+{{template "status" .}}
+<p>Nothing has changed yet. This change cancels {{if eq (len .Published) 1}}a published lineup{{else}}{{len .Published}} published lineups{{end}}:</p>
+<ul>{{range .Published}}<li>{{when .}} · {{service_name .}}</li>{{end}}</ul>
+<p>{{if .MovedTo}}The {{.Men}} men serving or on standby will be emailed that it has moved to {{.MovedTo}}, and the lineup there is drawn up afresh from the base roster.{{else}}The {{.Men}} men serving or on standby will be emailed that it is cancelled.{{end}} The links they were sent will stop working.</p>
+<form method="post" action="{{.Action}}" class="inline" novalidate>
+  {{template "csrf" .}}
+  {{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}
+  <input type="hidden" name="confirm" value="1">
+  <button type="submit" class="button release">Yes, make the change and email them</button>
+</form>
+<p><a href="/admin/calendar">No, go back to the calendar</a></p>
+{{end}}

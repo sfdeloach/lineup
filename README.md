@@ -52,10 +52,21 @@ docker run -d --rm --name lineup-mailpit \
   -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
 
 go run ./cmd/lineup seed                 # invented people from testdata/seed.json
-go run ./cmd/lineup generate 2027-01-03  # both morning services, Team A roster
+go run ./cmd/lineup calendar 2027        # the year's Communion dates (nothing changes)
+go run ./cmd/lineup generate 2027-01-03  # both morning services now, Team A roster
 go run ./cmd/lineup publish 2027-01-03   # queue one email per assigned man
 go run ./cmd/lineup serve                # web pages + email delivery
 ```
+
+You don't need `generate` in normal use. `serve` generates each
+morning-format service's draft lineup from the calendar on its own, 14
+days before the service (`generate_days`), from the base roster as it is
+then. The calendar is the rule (the 1st Sunday morning at 9:30 and
+11:00, the 3rd Sunday evening, and Maundy Thursday in the morning
+format) plus each year's Ligonier Sunday and any single-date changes.
+The default times are settings (`morning_times`, `evening_at`,
+`maundy_at`). Evening dates are shown, but evening lineups aren't built
+yet.
 
 The seed holds invented officers and base rosters, plus staff (people who
 aren't officers): one administrator and two viewers, held as role grants,
@@ -98,7 +109,22 @@ go run ./cmd/lineup alerts ack 1
   - **Roles:** administrators (officers or staff) and viewers (staff
     only). The last active administrator can't be removed.
   - **Day-of leads:** the default lead and each upcoming service's own.
-  - **Audit log:** every change to people, roles, leads and settings,
+  - **Rosters:** each team's base roster, both service lists on one
+    page, and the REs' home positions, which appear in all four lists.
+    Choosing Vacant or No home position takes a man off, so his office
+    or team can then change. A roster change reaches lineups generated
+    afterwards; drafts already generated have a button to rebuild them,
+    and published lineups never change.
+  - **Calendar:** twelve months of dates, each marked as by the rule,
+    changed, added or cancelled, with its lineup's state. Move, retime
+    or cancel any date, add one, or put it back on the rule; enter each
+    year's Ligonier Sunday. A change to a published lineup shows who
+    will be told before anything happens. Confirmed, the lineup is
+    cancelled, each man serving or on standby is emailed that it was
+    cancelled or moved, his links stop working, and a moved date's
+    lineup is drawn up afresh from that month's roster.
+  - **Audit log:** every change to people, roles, leads, rosters, the
+    calendar and settings,
     kept 12 months (`audit_months`), with names but never contact
     details. `go run ./cmd/lineup audit` lists it too.
 

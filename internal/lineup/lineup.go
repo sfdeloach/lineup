@@ -72,6 +72,8 @@ type Service struct {
 	DeaconTeam string
 	Status     string
 	FrozenAt   string // UTC, when the lineup froze at the deadline (REC-1); "" before
+	Occasion   string // the calendar occasion it was generated for; "" if made by hand
+	CreatedAt  string // UTC
 }
 
 // Frozen reports whether the lineup has frozen (REC-1).
@@ -130,6 +132,22 @@ var DefaultMorningTimes = []string{"09:30", "11:00"}
 // It is all or nothing, and refuses a date that already has morning
 // services (ErrServiceExists).
 func GenerateMorning(ctx context.Context, d *sql.DB, date time.Time, times []string) ([]Service, error) {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	ss, err := GenerateMorningTx(ctx, tx, date, times, "")
+	if err != nil {
+		return nil, err
+	}
+	return ss, tx.Commit()
+}
+
+// GenerateMorningTx is GenerateMorning inside the caller's transaction,
+// recording the calendar occasion the services are for ("" for none).
+// A cancelled service on the date doesn't count.
+func GenerateMorningTx(ctx context.Context, tx *sql.Tx, date time.Time, times []string, occasion string) ([]Service, error) {
 	if len(times) < 1 || len(times) > 2 {
 		return nil, fmt.Errorf("lineup: %d morning services; base rosters have 1st and 2nd service lists", len(times))
 	}
@@ -140,16 +158,15 @@ func GenerateMorning(ctx context.Context, d *sql.DB, date time.Time, times []str
 	}
 	team := DeaconTeam(date)
 	day := date.Format(DateLayout)
-
-	tx, err := d.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
+	var occ any
+	if occasion != "" {
+		occ = occasion
 	}
-	defer tx.Rollback()
 
 	var exists int
 	if err := tx.QueryRowContext(ctx,
-		`SELECT count(*) FROM services WHERE date = ? AND format = 'morning'`, day).Scan(&exists); err != nil {
+		`SELECT count(*) FROM services WHERE date = ? AND format = 'morning' AND status <> 'cancelled'`,
+		day).Scan(&exists); err != nil {
 		return nil, err
 	}
 	if exists > 0 {
@@ -160,37 +177,121 @@ func GenerateMorning(ctx context.Context, d *sql.DB, date time.Time, times []str
 	for i, start := range times {
 		no := i + 1
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO services (date, start_time, format, service_no, deacon_team)
-			VALUES (?, ?, 'morning', ?, ?)`, day, start, no, team)
+			INSERT INTO services (date, start_time, format, service_no, deacon_team, occasion)
+			VALUES (?, ?, 'morning', ?, ?, ?)`, day, start, no, team, occ)
 		if err != nil {
 			return nil, err
 		}
 		sid, _ := res.LastInsertId()
-
-		entries, err := roster.List(ctx, tx, team, no)
+		if err := fill(ctx, tx, sid, team, no, ActorSystem); err != nil {
+			return nil, err
+		}
+		s, err := GetService(ctx, tx, sid)
 		if err != nil {
 			return nil, err
 		}
-		for _, e := range entries {
-			state, who := Assigned, any(e.OfficerID)
-			if e.OfficerID == 0 {
-				state, who = Open, nil
-			}
-			res, err := tx.ExecContext(ctx, `
-				INSERT INTO assignments (service_id, position_id, officer_id, state, updated_by)
-				VALUES (?, ?, ?, ?, ?)`, sid, e.Position.ID, who, state, ActorSystem)
-			if err != nil {
-				return nil, fmt.Errorf("service %d %s: %w", no, e.Position.Code, err)
-			}
-			aid, _ := res.LastInsertId()
-			if err := recordEvent(ctx, tx, aid, "", state, e.OfficerID, ActorSystem); err != nil {
-				return nil, err
-			}
-		}
-		out = append(out, Service{ID: sid, Date: day, StartTime: start, Format: "morning",
-			ServiceNo: no, DeaconTeam: team, Status: Draft})
+		out = append(out, s)
 	}
-	return out, tx.Commit()
+	return out, nil
+}
+
+// fill adds one assignment per position to a new or emptied service,
+// from the base roster for the team and service list (GEN-1, OFF-6).
+func fill(ctx context.Context, tx *sql.Tx, serviceID int64, team string, serviceNo int, actor string) error {
+	entries, err := roster.List(ctx, tx, team, serviceNo)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		state, who := Assigned, any(e.OfficerID)
+		if e.OfficerID == 0 {
+			state, who = Open, nil
+		}
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO assignments (service_id, position_id, officer_id, state, updated_by)
+			VALUES (?, ?, ?, ?, ?)`, serviceID, e.Position.ID, who, state, actor)
+		if err != nil {
+			return fmt.Errorf("service %d %s: %w", serviceNo, e.Position.Code, err)
+		}
+		aid, _ := res.LastInsertId()
+		if err := recordEvent(ctx, tx, aid, "", state, e.OfficerID, actor); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CancelAssignments marks every position in a cancelled service
+// Cancelled, keeping who held it, with a record of the change (CRC-1).
+func CancelAssignments(ctx context.Context, tx *sql.Tx, serviceID int64, actor string) error {
+	as, err := Assignments(ctx, tx, serviceID)
+	if err != nil {
+		return err
+	}
+	for _, a := range as {
+		if a.State == Cancelled {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE assignments SET state = 'cancelled',
+			updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), updated_by = ? WHERE id = ?`, actor, a.ID); err != nil {
+			return err
+		}
+		if err := recordEvent(ctx, tx, a.ID, a.State, Cancelled, a.OfficerID, actor); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ErrNotDraft is returned when rebuilding a lineup that isn't a draft.
+var ErrNotDraft = errors.New("lineup: not a draft")
+
+// RebuildDraft builds a draft morning lineup again from the base roster
+// as it now stands (GEN-1). Nobody has been told of a draft, so nothing
+// is sent. The service itself, and its day-of lead, stay. actor is
+// recorded on each position (CRC-1).
+func RebuildDraft(ctx context.Context, tx *sql.Tx, serviceID int64, actor string) error {
+	s, err := GetService(ctx, tx, serviceID)
+	if err != nil {
+		return err
+	}
+	if s.Status != Draft || s.Format != "morning" {
+		return fmt.Errorf("%w: service %d is %s %s", ErrNotDraft, s.ID, s.Format, s.Status)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM assignments WHERE service_id = ?`, s.ID); err != nil {
+		return err
+	}
+	return fill(ctx, tx, s.ID, s.DeaconTeam, s.ServiceNo, actor)
+}
+
+// Drafts returns the morning draft services from a date on, by date.
+func Drafts(ctx context.Context, q roster.Querier, fromDay string) ([]Service, error) {
+	return listServices(ctx, q, serviceCols+` WHERE status = 'draft' AND format = 'morning' AND date >= ?
+		ORDER BY date, service_no`, fromDay)
+}
+
+// ForOccasion returns the services generated for a calendar occasion
+// that aren't cancelled, in service order.
+func ForOccasion(ctx context.Context, q roster.Querier, occasion string) ([]Service, error) {
+	return listServices(ctx, q, serviceCols+` WHERE occasion = ? AND status <> 'cancelled'
+		ORDER BY service_no`, occasion)
+}
+
+func listServices(ctx context.Context, q roster.Querier, query string, args ...any) ([]Service, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ss []Service
+	for rows.Next() {
+		s, err := scanService(rows)
+		if err != nil {
+			return nil, err
+		}
+		ss = append(ss, s)
+	}
+	return ss, rows.Err()
 }
 
 // recordEvent records one assignment change (CRC-1). officerID is the
@@ -211,11 +312,12 @@ func recordEvent(ctx context.Context, tx *sql.Tx, assignmentID int64, from, to s
 }
 
 const serviceCols = `SELECT id, date, coalesce(start_time, ''), format, service_no, deacon_team, status,
-	coalesce(frozen_at, '') FROM services`
+	coalesce(frozen_at, ''), coalesce(occasion, ''), created_at FROM services`
 
 func scanService(s interface{ Scan(...any) error }) (Service, error) {
 	var v Service
-	err := s.Scan(&v.ID, &v.Date, &v.StartTime, &v.Format, &v.ServiceNo, &v.DeaconTeam, &v.Status, &v.FrozenAt)
+	err := s.Scan(&v.ID, &v.Date, &v.StartTime, &v.Format, &v.ServiceNo, &v.DeaconTeam, &v.Status, &v.FrozenAt,
+		&v.Occasion, &v.CreatedAt)
 	return v, err
 }
 

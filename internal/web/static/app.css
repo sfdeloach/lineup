@@ -60,7 +60,8 @@ nav.admin a[aria-current="page"], ul.filters a[aria-current="page"] { font-weigh
 .req { font-weight: normal; color: var(--muted); }
 .hint { margin: 0 0 0.35rem; color: var(--muted); }
 .error { margin: 0 0 0.35rem; color: var(--warn); }
-.field input[type="text"], .field input[type="email"], .field input[type="tel"], .field select {
+.field input[type="text"], .field input[type="email"], .field input[type="tel"],
+.field input[type="date"], .field input[type="time"], .field select {
   display: block; width: 100%; max-width: 28rem; min-height: 2.75rem; padding: 0.4rem 0.6rem;
   font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--muted); border-radius: 4px; }
 .field [aria-invalid="true"] { border-color: var(--warn); }
@@ -97,3 +98,9 @@ table.stack td { overflow-wrap: anywhere; }
   table.stack td::before { content: attr(data-label) ": "; font-weight: bold; }
   table.lineup { display: block; overflow-x: auto; }
 }
+/* Rosters and calendar (stage6-05). */
+.muted { color: var(--muted); }
+.drafts { margin: 1.5rem 0; padding: 0.75rem 1rem; border: 2px solid var(--line); border-radius: 6px; }
+table.roster .field { margin: 0; }
+/* On a phone the select's own label already names the service. */
+table.roster td:has(select)::before { content: none; }

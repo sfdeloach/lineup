@@ -209,3 +209,99 @@ func TestTokensMigrationKeepsRows(t *testing.T) {
 		t.Error("token for an assignment in another service accepted")
 	}
 }
+
+// ACC-8: rebuilding the audit log for the roster and calendar kinds
+// keeps its rows.
+func TestAuditKindsMigrationKeepsRows(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open(ctx, filepath.Join(t.TempDir(), "lineup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := migrateTo(ctx, d, 17); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExecContext(ctx, `
+		INSERT INTO audit_log (id, at, actor, subject_kind, subject_id, subject_name, action, detail)
+		VALUES (3, '2026-11-29T12:00:00Z', 'admin-ui', 'officer', 7, 'Elder Able', 'update', 'name: a → b')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := d.QueryRowContext(ctx, `SELECT count(*) FROM audit_log
+		WHERE id = 3 AND subject_name = 'Elder Able' AND detail = 'name: a → b'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("row kept: %d %v", n, err)
+	}
+	for _, kind := range []string{"roster", "calendar"} {
+		if _, err := d.ExecContext(ctx, `INSERT INTO audit_log (at, actor, subject_kind, subject_name, action)
+			VALUES ('2026-11-29T12:00:00Z', 'admin-ui', ?, 'x', 'save')`, kind); err != nil {
+			t.Errorf("%s refused: %v", kind, err)
+		}
+	}
+	if _, err := d.ExecContext(ctx, `INSERT INTO audit_log (at, actor, subject_kind, subject_name, action)
+		VALUES ('2026-11-29T12:00:00Z', 'admin-ui', 'lineup', 'x', 'save')`); err == nil {
+		t.Error("lineup kind accepted: lineup changes stay with the lineup")
+	}
+}
+
+// CAL-3, CAL-5: rebuilding services keeps every service and everything
+// that refers to one, leaves foreign keys on, and lets a cancelled
+// service's date be used again.
+func TestServicesMigrationKeepsRows(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open(ctx, filepath.Join(t.TempDir(), "lineup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := migrateTo(ctx, d, 18); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExecContext(ctx, `
+		INSERT INTO officers (id, name, office, email) VALUES (7, 'Elder Able', 'RE', 'elder.able@example.org');
+		INSERT INTO services (id, date, format, service_no, deacon_team, status, start_time, day_of_lead_id, frozen_at)
+		VALUES (4, '2027-01-03', 'morning', 1, 'A', 'cancelled', '09:30', 7, '2027-01-01T22:00:00Z');
+		INSERT INTO assignments (id, service_id, position_id, officer_id, state, updated_by)
+		VALUES (9, 4, (SELECT id FROM positions WHERE code = 'L1'), 7, 'assigned', 'test');
+		INSERT INTO jobs (key, kind, seq, service_id, due_at) VALUES ('publish:svc:4', 'publish', 1, 4, 'x');
+		INSERT INTO standby (service_id, officer_id, joined_at) VALUES (4, 7, 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := d.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM services WHERE id = 4 AND start_time = '09:30'
+		AND day_of_lead_id = 7 AND frozen_at IS NOT NULL AND status = 'cancelled' AND occasion IS NULL)
+		+ (SELECT count(*) FROM assignments WHERE service_id = 4) + (SELECT count(*) FROM jobs WHERE service_id = 4)
+		+ (SELECT count(*) FROM standby WHERE service_id = 4)`).Scan(&n); err != nil || n != 4 {
+		t.Fatalf("rows kept: %d of 4, %v", n, err)
+	}
+	var fk int
+	if err := d.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&fk); err != nil || fk != 1 {
+		t.Errorf("foreign_keys = %d after the migration, %v", fk, err)
+	}
+	// The cancelled service no longer holds its date; a live one does.
+	ins := `INSERT INTO services (date, format, service_no, deacon_team) VALUES ('2027-01-03', 'morning', 1, 'A')`
+	if _, err := d.ExecContext(ctx, ins); err != nil {
+		t.Errorf("date of a cancelled service refused: %v", err)
+	}
+	if _, err := d.ExecContext(ctx, ins); err == nil {
+		t.Error("two live services in one slot accepted")
+	}
+	// The recreated standby trigger still works.
+	if _, err := d.ExecContext(ctx, `INSERT INTO officers (id, name, office, email) VALUES (8, 'Pastor Chen', 'TE', 'te@example.org');
+		INSERT INTO standby (service_id, officer_id, joined_at) VALUES (4, 8, 'x')`); err == nil {
+		t.Error("a TE joined morning standby")
+	}
+	// Deleting a service still cascades: foreign keys are enforced.
+	if _, err := d.ExecContext(ctx, `DELETE FROM services WHERE id = 4`); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.QueryRowContext(ctx, `SELECT count(*) FROM assignments WHERE service_id = 4`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("assignments left after deleting the service: %d", n)
+	}
+}

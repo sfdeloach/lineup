@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>RE home positions</h1>
+{{template "status" .}}
+{{template "roster-tabs" .Tabs}}
+<p>Each ruling elder has one permanent home position. It appears in both base rosters and both services, so no deacon may hold it on any list. To take an elder off the rosters, choose No home position.</p>
+<form method="post" action="/admin/rosters/homes" novalidate>
+  {{template "csrf" .}}
+  {{range .Rows}}{{template "select" .Field}}{{end}}
+  <button type="submit" class="button confirm">Save home positions</button>
+</form>
+{{template "drafts" (rebuildData .Drafts "/admin/rosters/homes")}}
+{{end}}

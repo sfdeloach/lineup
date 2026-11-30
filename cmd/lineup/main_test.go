@@ -445,3 +445,25 @@ func TestServeStartsAndStops(t *testing.T) {
 		t.Fatal("serve did not stop")
 	}
 }
+
+// CAL-1, CAL-4: lineup calendar lists a year's dates as they stand,
+// changing nothing.
+func TestCalendarCommand(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "lineup.db")
+	code, out := cli(t, "calendar", "-db", dbPath, "2027")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	for _, want := range []string{"Ligonier Sunday 2027: not entered", "2027-01-03  Sun  Communion Sunday morning",
+		"2027-03-25  Thu  Maundy Thursday", "2027-12-19"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "\n"); n != 27 { // Ligonier, header, 25 dates
+		t.Errorf("%d lines, want 27", n)
+	}
+	if code, _ := cli(t, "calendar", "-db", dbPath, "next"); code == 0 {
+		t.Error("a bad year was accepted")
+	}
+}

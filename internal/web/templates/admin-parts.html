@@ -8,6 +8,8 @@
     {{template "navlink" (navItem .Section "staff" "/admin/staff" "Staff")}}
     {{template "navlink" (navItem .Section "roles" "/admin/roles" "Roles")}}
     {{template "navlink" (navItem .Section "leads" "/admin/leads" "Day-of leads")}}
+    {{template "navlink" (navItem .Section "rosters" "/admin/rosters/A" "Rosters")}}
+    {{template "navlink" (navItem .Section "calendar" "/admin/calendar" "Calendar")}}
     {{template "navlink" (navItem .Section "audit" "/admin/audit" "Audit log")}}
   </ul>
 </nav>
@@ -66,3 +68,24 @@
   </select>
 </div>
 {{end}}
+
+{{/* The roster pages' own tabs. */}}
+{{define "roster-tabs"}}
+<nav aria-label="Rosters">
+  <ul class="filters">{{range .}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}</ul>
+</nav>
+{{end}}
+
+{{/* Draft lineups that a roster change doesn't reach until rebuilt (GEN-1). */}}
+{{define "drafts"}}{{if .Drafts}}
+<section class="drafts" aria-labelledby="drafts-title">
+  <h2 id="drafts-title">Draft lineups already generated</h2>
+  <p>These were generated from the rosters as they were. Nobody has been told of them yet. Rebuild them to follow the rosters as they are now. Published lineups never change.</p>
+  <ul>{{range .Drafts}}<li>{{when .}} · {{service_name .}} (Team {{.DeaconTeam}})</li>{{end}}</ul>
+  <form method="post" action="/admin/rosters/rebuild" novalidate>
+    {{template "csrf" .}}
+    <input type="hidden" name="back" value="{{.Back}}">
+    <button type="submit" class="button">Rebuild drafts from the rosters</button>
+  </form>
+</section>
+{{end}}{{end}}

@@ -1,0 +1,28 @@
+{{define "content"}}
+<h1>Team {{.Team}} base roster</h1>
+{{template "status" .}}
+{{template "roster-tabs" .Tabs}}
+<p>Lineups for Team {{.Team}} months are generated from this roster 14 days before each service. Each man may appear once in a service. An RE's home position is the same in both rosters and both services; change it on the <a href="/admin/rosters/homes">RE home positions</a> page.</p>
+<form method="post" action="/admin/rosters/{{.Team}}" novalidate>
+  {{template "csrf" .}}
+  <table class="stack roster">
+    <caption>Team {{.Team}}: 1st and 2nd service lists</caption>
+    <thead><tr><th scope="col">Position</th><th scope="col">1st service</th><th scope="col">2nd service</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <th scope="row" data-label="Position">{{.Position.SideName}} {{.Position.Number}} <span class="muted">({{.Position.Code}}, {{.Position.Bread}} bread, {{.Position.Wine}} wine)</span></th>
+        {{range $i, $c := .Cells}}
+        <td data-label="{{if eq $i 0}}1st service{{else}}2nd service{{end}}">
+          {{if $c.Home}}<p>{{$c.Home}} <span class="muted">(home position)</span></p>
+          {{else}}{{template "select" $c.Field}}{{with $c.Note}}<p class="hint">{{.}}</p>{{end}}{{end}}
+        </td>
+        {{end}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  <button type="submit" class="button confirm">Save Team {{.Team}} roster</button>
+</form>
+{{template "drafts" (rebuildData .Drafts (printf "/admin/rosters/%s" .Team))}}
+{{end}}

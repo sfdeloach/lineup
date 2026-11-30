@@ -36,10 +36,12 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"text/tabwriter"
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/db"
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/lineup"
@@ -61,7 +63,9 @@ const usage = `usage: lineup <command> [flags]
 
 commands:
   seed      load officers and base rosters into an empty database
-  generate  build the morning services for a date: lineup generate 2027-01-03
+  calendar  list a year's Communion dates as they stand: lineup calendar 2027
+  generate  build the morning services for a date by hand: lineup generate 2027-01-03
+            (serve generates them from the calendar 14 days ahead on its own)
   publish   publish a date's services and queue each man's email
   serve     serve the web pages, run scheduled jobs and deliver queued email
   settings  list settings, or change one: lineup settings set publish_days 10
@@ -69,7 +73,7 @@ commands:
   resume    send held messages again
   jobs      list scheduled jobs and when they run (nothing is sent)
   alerts    list open alerts, or mark one seen: lineup alerts ack 3
-  audit     list the latest changes to people, roles, leads and settings
+  audit     list the latest changes to people, roles, leads, rosters, the calendar and settings
 
 settings (flags override; run 'lineup <command> -h' for flags):
   LINEUP_DB         database file             (default lineup.db)
@@ -118,7 +122,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&seedFile, "file", seedFile, "seed file")
 	case "generate":
 		fs.StringVar(&times, "times", times, "start times of the 1st and 2nd services, HH:MM,HH:MM")
-	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit":
+	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit", "calendar":
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -150,6 +154,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdAlerts(ctx, c, fs.Args(), stdout)
 	case "audit":
 		err = cmdAudit(ctx, c, stdout)
+	case "calendar":
+		err = cmdCalendar(ctx, c, fs.Args(), stdout)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "lineup %s: %v\n", cmd, err)
@@ -163,6 +169,49 @@ func oneDate(args []string) (time.Time, error) {
 		return time.Time{}, errors.New("want one date, YYYY-MM-DD")
 	}
 	return lineup.ParseDate(args[0])
+}
+
+// cmdCalendar lists a year's occasions: the rule, with Ligonier Sunday
+// and the administrator's changes (CAL-1 to CAL-4). Nothing changes.
+func cmdCalendar(ctx context.Context, c config, args []string, out io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("want one year, such as 2027")
+	}
+	year, err := strconv.Atoi(args[0])
+	if err != nil || year < 2000 || year > 2199 {
+		return fmt.Errorf("year %q: want a year such as 2027", args[0])
+	}
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	set, err := settings.Load(ctx, d)
+	if err != nil {
+		return err
+	}
+	os, err := calendar.Effective(ctx, d, set.Calendar, fmt.Sprintf("%d-01-01", year), fmt.Sprintf("%d-12-31", year))
+	if err != nil {
+		return err
+	}
+	if lig, err := calendar.Ligonier(ctx, d, year); err != nil {
+		return err
+	} else if lig != "" {
+		fmt.Fprintf(out, "Ligonier Sunday %d: %s\n", year, lig)
+	} else {
+		fmt.Fprintf(out, "Ligonier Sunday %d: not entered\n", year)
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "DATE\tDAY\tSERVICE\tTIMES\tFROM")
+	for _, o := range os {
+		t, _ := lineup.ParseDate(o.Date)
+		times := strings.Join(o.Times, ", ")
+		if o.Source == calendar.Cancelled {
+			times = "—"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", o.Date, t.Format("Mon"), o.Name(), times, o.Source)
+	}
+	return tw.Flush()
 }
 
 func cmdSeed(ctx context.Context, c config, file string, out io.Writer) error {
@@ -397,7 +446,8 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- w.Run(ctx, 5*time.Second) }()
 
-	sched := &scheduler.Scheduler{DB: d, Runs: flow.Jobs(), Log: log, Sweep: flow.Sweep(d)}
+	sched := &scheduler.Scheduler{DB: d, Runs: flow.Jobs(), Log: log,
+		Prepare: flow.Prepare(d), Sweep: flow.Sweep(d)}
 	schedDone := make(chan error, 1)
 	go func() { schedDone <- sched.Loop(ctx, time.Minute) }()
 

@@ -1,5 +1,6 @@
 // Package audit keeps the 12-month audit log (ACC-8): who changed
-// people, roles, the day-of lead or settings, on whose behalf, when and
+// people, roles, the day-of lead, base rosters, the calendar or
+// settings, on whose behalf, when and
 // what. Entries name people by ID and name and never hold contact
 // details: Diff records an email or mobile change as changed, without
 // its values. Changes to a lineup are kept with the lineup (REC-2).
@@ -20,6 +21,8 @@ const (
 	Role      = "role"
 	DayOfLead = "day_of_lead"
 	Setting   = "setting"
+	Roster    = "roster"   // a base roster or an RE's home position (OFF-5)
+	Calendar  = "calendar" // Ligonier Sunday or a single-date change (CAL-3, CAL-4)
 )
 
 const stamp = "2006-01-02T15:04:05Z"

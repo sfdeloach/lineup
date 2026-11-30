@@ -87,6 +87,10 @@ type Scheduler struct {
 	MaxAttempts int              // defaults to 3
 	Log         *slog.Logger     // defaults to slog.Default()
 
+	// Prepare, if set, runs on every tick before jobs are planned: it
+	// generates upcoming lineups from the calendar (CAL-1, GEN-1).
+	Prepare func(ctx context.Context, now time.Time) error
+
 	// Sweep, if set, runs on every tick after the jobs: it moves open
 	// positions on to their next offer tier (CRC-3 to CRC-6).
 	Sweep func(ctx context.Context, now time.Time) error
@@ -129,6 +133,11 @@ func (s *Scheduler) Loop(ctx context.Context, interval time.Duration) error {
 
 // Tick plans jobs, then runs every job that is due.
 func (s *Scheduler) Tick(ctx context.Context) (Stats, error) {
+	if s.Prepare != nil {
+		if err := s.Prepare(ctx, s.now()); err != nil {
+			return Stats{}, fmt.Errorf("scheduler: prepare: %w", err)
+		}
+	}
 	if err := Plan(ctx, s.DB, s.now()); err != nil {
 		return Stats{}, err
 	}
@@ -296,7 +305,9 @@ func (s *Scheduler) one(ctx context.Context, id int64, st *Stats) error {
 		tx.Rollback() // discard the job's work; it runs again or fails below
 		return s.failed(ctx, j, rerr, now, st)
 	}
-	if late := now.Sub(j.DueAt); late > Grace {
+	// A service added at short notice is late from the start; that is
+	// no fault to alert about.
+	if late := now.Sub(j.DueAt); late > Grace && !createdAfter(j.Service, j.DueAt) {
 		s.log().Warn("scheduler: job ran late", "job", j.Key, "late", late.Round(time.Minute))
 		if _, err := alert.Raise(ctx, tx, "job-late:"+j.Key, alert.JobLate,
 			fmt.Sprintf("%s: the %s ran %s late. It was due %s.", describe(j.Service), j.Kind, lateBy(late), local(j.DueAt)),
@@ -307,6 +318,12 @@ func (s *Scheduler) one(ctx context.Context, id int64, st *Stats) error {
 	st.Ran++
 	s.log().Info("scheduler: job done", "job", j.Key, "note", note)
 	return finish(ctx, tx, j, Done, note, now)
+}
+
+// createdAfter reports whether the service was made after a time.
+func createdAfter(s lineup.Service, t time.Time) bool {
+	c, err := time.Parse(stamp, s.CreatedAt)
+	return err == nil && c.After(t)
 }
 
 // tooLate says why a due job is no longer useful, or "" if it should run.

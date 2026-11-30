@@ -284,3 +284,82 @@ func TestGenerateRejectsBadInput(t *testing.T) {
 		t.Error("bad start time: want error")
 	}
 }
+
+// GEN-1, Q2 (stage6-05): a draft can be built again from the roster as
+// it now stands. The service and its day-of lead stay; a published
+// lineup can't be rebuilt.
+func TestRebuildDraft(t *testing.T) {
+	ctx := context.Background()
+	d := seeded(t)
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	date, _ := lineup.ParseDate("2027-01-03")
+	ss, err := lineup.GenerateMorningTx(ctx, tx, date, lineup.DefaultMorningTimes, "2027-01-morning")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	s := ss[0]
+	if s.Occasion != "2027-01-morning" || s.CreatedAt == "" {
+		t.Errorf("service = %+v", s)
+	}
+	if got, err := lineup.ForOccasion(ctx, d, "2027-01-morning"); err != nil || len(got) != 2 {
+		t.Errorf("ForOccasion: %d services, %v", len(got), err)
+	}
+	if _, err := d.ExecContext(ctx, `UPDATE services SET day_of_lead_id =
+		(SELECT id FROM officers WHERE name = 'Elder Archer') WHERE id = ?`, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Deacon Baker leaves W7 on the Team A 1st-service list.
+	if err := roster.ClearSlot(ctx, d, "A", 1, "W7"); err != nil {
+		t.Fatal(err)
+	}
+	tx, _ = d.BeginTx(ctx, nil)
+	if err := lineup.RebuildDraft(ctx, tx, s.ID, "admin-ui"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	as := assignments(t, d, s)
+	if len(as) != 20 {
+		t.Fatalf("%d positions after rebuild", len(as))
+	}
+	for _, a := range as {
+		if a.Position.Code == "W7" && (a.State != lineup.Open || a.OfficerID != 0) {
+			t.Errorf("W7 after rebuild: %+v", a)
+		}
+	}
+	var lead string
+	d.QueryRowContext(ctx, `SELECT o.name FROM services s JOIN officers o ON o.id = s.day_of_lead_id WHERE s.id = ?`, s.ID).Scan(&lead)
+	if lead != "Elder Archer" {
+		t.Errorf("lead after rebuild = %q", lead)
+	}
+	if drafts, err := lineup.Drafts(ctx, d, "2027-01-01"); err != nil || len(drafts) != 2 {
+		t.Errorf("Drafts: %d, %v", len(drafts), err)
+	}
+
+	if _, err := d.ExecContext(ctx, `UPDATE services SET status = 'published' WHERE id = ?`, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	tx, _ = d.BeginTx(ctx, nil)
+	defer tx.Rollback()
+	if err := lineup.RebuildDraft(ctx, tx, s.ID, "admin-ui"); !errors.Is(err, lineup.ErrNotDraft) {
+		t.Errorf("rebuilding a published lineup: %v", err)
+	}
+}
+
+// CAL-5: a cancelled service doesn't hold its date.
+func TestGenerateOverCancelled(t *testing.T) {
+	ctx := context.Background()
+	d := seeded(t)
+	ss := generate(t, d, "2027-01-03")
+	if _, err := d.ExecContext(ctx, `UPDATE services SET status = 'cancelled' WHERE date = ?`, ss[0].Date); err != nil {
+		t.Fatal(err)
+	}
+	generate(t, d, "2027-01-03")
+}

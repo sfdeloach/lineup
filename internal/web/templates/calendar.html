@@ -1,0 +1,38 @@
+{{define "content"}}
+<h1>Calendar</h1>
+{{template "status" .}}
+<p>Communion follows the rule: the 1st Sunday morning (both services), the 3rd Sunday evening, and Maundy Thursday in the morning format. Change any single date below; a change stays when the rule is worked out again. Morning lineups are generated from the base roster {{.GenerateDay}} days before each service.</p>
+<p class="actions">
+  <a class="button-link" href="/admin/calendar/new">Add a service</a>
+</p>
+<nav aria-label="Months shown">
+  <ul class="filters">
+    <li><a href="/admin/calendar?from={{.Prev}}">Earlier 12 months</a></li>
+    <li><a href="/admin/calendar?from={{.Next}}">Later 12 months</a></li>
+  </ul>
+</nav>
+
+<h2>Ligonier Sunday</h2>
+<ul>
+{{range .Ligonier}}
+  <li>{{.Year}}: {{if .Date}}{{.Note}}{{else}}not entered{{end}}. <a href="/admin/ligonier/{{.Year}}">{{if .Date}}Change{{else}}Enter{{end}} Ligonier Sunday {{.Year}}</a></li>
+{{end}}
+</ul>
+
+<table class="stack">
+  <caption>{{.Range}}: {{len .Rows}} {{if eq (len .Rows) 1}}date{{else}}dates{{end}}</caption>
+  <thead><tr><th scope="col">Date</th><th scope="col">Service</th><th scope="col">Times</th><th scope="col">Where it comes from</th><th scope="col">Lineup</th><th scope="col">Change</th></tr></thead>
+  <tbody>
+  {{range .Rows}}
+    <tr>
+      <th scope="row" data-label="Date">{{if eq .Occasion.Source "cancelled"}}<s>{{.When}}</s> <strong>Cancelled</strong>{{else}}{{.When}}{{end}}</th>
+      <td data-label="Service">{{.Occasion.Name}}</td>
+      <td data-label="Times">{{if eq .Occasion.Source "cancelled"}}—{{else}}{{.Times}}{{end}}</td>
+      <td data-label="Where it comes from">{{if eq .Occasion.Source "rule"}}{{.Source}}{{else}}<strong>{{.Source}}</strong>{{end}}</td>
+      <td data-label="Lineup">{{.Lineup}}</td>
+      <td data-label="Change"><a href="/admin/calendar/{{.Occasion.Key}}">Change <span class="visually-hidden">{{.Occasion.Name}}, {{.When}}</span></a></td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

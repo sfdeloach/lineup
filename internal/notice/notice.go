@@ -39,6 +39,9 @@ const (
 	KindSummary   = "deadline-summary" // NOT-3: to administrators at the deadline
 	KindPublished = "lineup-published" // NOT-11: to viewers when published
 	KindFrozen    = "lineup-frozen"    // NOT-11: to viewers at the deadline
+
+	// Moving or cancelling a published service (CAL-5).
+	KindCancelled = "service-cancelled" // to each man assigned or on standby
 )
 
 // Payload is what an outbox item for a notice carries: an assignment for
@@ -50,6 +53,8 @@ type Payload struct {
 	ReleasedBy   int64  `json:"released_by,omitempty"` // officer ID (CRC-7)
 	Deactivated  bool   `json:"deactivated,omitempty"` // opened by deactivating him (OFF-3)
 	Date         string `json:"date,omitempty"`        // YYYY-MM-DD
+	MovedTo      string `json:"moved_to,omitempty"`    // YYYY-MM-DD (KindCancelled for a move)
+	Standby      bool   `json:"standby,omitempty"`     // KindCancelled: he was on standby, not serving
 }
 
 // Notice is everything a message needs, independent of channel.
@@ -68,6 +73,9 @@ type Notice struct {
 	ReleasedBy  string   // who released the position (KindLate)
 	Deactivated bool     // KindLate: opened because he was deactivated (OFF-3)
 	Standby     []string // the service's standby volunteers' names (KindLate)
+
+	MovedTo   time.Time // KindCancelled: the new date, midnight local; zero when cancelled
+	OnStandby bool      // KindCancelled: he was on standby, not in a position
 
 	Signups     []Signup // standby sign-up links (KindStandbyInvite)
 	WithdrawURL string   // KindStandbyJoined
@@ -200,6 +208,8 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		return c.composeInvite(ctx, tx, it, o, p)
 	case KindStandbyJoined:
 		return c.composeJoined(ctx, tx, it, o, p)
+	case KindCancelled:
+		return c.composeCancelled(ctx, tx, it, o, p)
 	}
 	return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 }

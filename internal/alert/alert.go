@@ -17,6 +17,7 @@ const (
 	JobMissed = "job-missed" // a scheduled job was too late to be useful and was skipped
 	JobFailed = "job-failed" // a scheduled job kept failing
 	OfferLate = "offer-late" // an offer tier went out well after its time
+	Generate  = "generate"   // a calendar occasion's lineup couldn't be generated
 )
 
 const stamp = "2006-01-02T15:04:05Z"

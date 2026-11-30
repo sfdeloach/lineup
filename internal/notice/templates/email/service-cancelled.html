@@ -1,0 +1,15 @@
+{{define "service-cancelled.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{if .SameDay}}New service time{{else if .Moved}}Service moved{{else}}Service cancelled{{end}}</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+<p>{{if .SameDay}}This Communion service <strong>has moved to a new time on the same day</strong>:{{else if .Moved}}This Communion service <strong>has moved to {{.MovedToDate}}</strong>:{{else}}This Communion service <strong>has been cancelled</strong>:{{end}}</p>
+<table role="presentation" style="font-size:18px;border-collapse:collapse;margin:0 0 16px">
+<tr><td style="padding:4px 16px 4px 0"><strong>When</strong></td><td>{{.When}} ({{.ServiceName}})</td></tr>
+</table>
+<p>{{if .OnStandby}}You were on standby for it. You no longer need to stand by.{{else}}You were serving at {{.PositionName}}. You no longer need to serve at this service.{{end}}</p>
+<p>Links in earlier emails about this service no longer work.</p>
+{{if .Moved}}<p>The lineup for the new {{if .SameDay}}time{{else}}date{{end}} is drawn up afresh from the base roster. If you are in it, you'll get an email with your position when it is published.</p>
+{{end}}</body>
+</html>
+{{end}}

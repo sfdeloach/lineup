@@ -3,10 +3,12 @@ package settings_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/settings"
 )
@@ -20,7 +22,7 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s != settings.Default() {
+	if !reflect.DeepEqual(s, settings.Default()) {
 		t.Errorf("Load = %+v, want defaults %+v", s, settings.Default())
 	}
 	want := settings.Schedule{
@@ -35,13 +37,46 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(es) != 8 {
-		t.Errorf("List has %d entries, want 8", len(es))
+	if len(es) != 12 {
+		t.Errorf("List has %d entries, want 12", len(es))
 	}
 	for _, e := range es {
 		if !e.Default {
 			t.Errorf("%s not marked default", e.Key)
 		}
+	}
+}
+
+// CAL-1, GEN-1: the calendar's default times and how far ahead drafts
+// are generated are settings, checked like the rest.
+func TestCalendarSettings(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	s, err := settings.Load(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := calendar.Defaults{Morning: []string{"09:30", "11:00"}, Evening: "18:00", Maundy: "19:00"}
+	if !reflect.DeepEqual(s.Calendar, want) || s.GenerateDays != 14 {
+		t.Errorf("calendar defaults = %+v, generate %d", s.Calendar, s.GenerateDays)
+	}
+	for _, kv := range [][2]string{
+		{settings.MorningTimes, "09:30"}, {settings.MorningTimes, "11:00,09:30"}, {settings.MorningTimes, "9:30,11:00"},
+		{settings.EveningAt, "6 pm"}, {settings.GenerateDays, "9"}, // before publish_days (10)
+	} {
+		if err := settings.Set(ctx, d, kv[0], kv[1], "cli"); !errors.Is(err, settings.ErrInvalid) {
+			t.Errorf("Set %s = %q: %v, want ErrInvalid", kv[0], kv[1], err)
+		}
+	}
+	if err := settings.Set(ctx, d, settings.MorningTimes, "09:00,10:45", "cli"); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.Set(ctx, d, settings.MaundyAt, "19:30", "cli"); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = settings.Load(ctx, d)
+	if s.Calendar.Morning[1] != "10:45" || s.Calendar.Maundy != "19:30" {
+		t.Errorf("after set: %+v", s.Calendar)
 	}
 }
 
@@ -97,7 +132,7 @@ func TestSet(t *testing.T) {
 			t.Errorf("Set(%s, %q): err = %v", b.key, b.value, err)
 		}
 	}
-	if s2, _ := settings.Load(ctx, d); s2 != s {
+	if s2, _ := settings.Load(ctx, d); !reflect.DeepEqual(s2, s) {
 		t.Errorf("a refused Set changed settings: %+v", s2)
 	}
 
