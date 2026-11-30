@@ -14,7 +14,7 @@ This is the overall plan Lineup follows, from describing the problem to handing 
   3. Release and claim with standby, including its officer pages (claim, standby sign-up and withdraw, the after-deadline prompt to phone the day-of lead). Run the CRC-2 stopwatch test on officers' phones once these pages exist.
   4. Admin screens, as two or three features: people and roles (officers, staff, grants, day-of lead); base rosters and the calendar; lineup overrides and settings. They stay loopback-only until Stage 7. The first one sets the shared UI conventions: layout, form patterns, how HTMX is bundled, and an accessibility baseline (NFR-2).
 
-  Each feature includes the pages it needs. The day-of check-in view (DAY-2, DAY-3) is placed when release and claim is planned, once it's decided whether the day-of lead gets in by a scoped link or by signing in.
+  Each feature includes the pages it needs. The day-of check-in view (DAY-2, DAY-3), the lead's standby list (STB-6, STB-7) and the officer's claim-from-the-lineup page (CRC-9) wait for sign-in in Stage 7 (decided 2026-11-29).
 - **Stage 7** (hardening): not started. Sign-in, sessions, CSRF and the role × action test (ACC-1) wrap the admin screens built in Stage 6, then secrets, backups with a tested restore, logging and updates.
 - **Stage 8** (running it long term and handoff): not started. The runbook (NFR-11) is written against the real admin screens.
 

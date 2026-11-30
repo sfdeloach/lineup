@@ -1,6 +1,6 @@
 # Lineup — Communion Server Coordination
 
-## Current State, Problem Definition, and Decisions (Last updated: 2026-11-28, Stage 6)
+## Current State, Problem Definition, and Decisions (Last updated: 2026-11-29, Stage 6)
 
 Working name: **Lineup**. Owner: the Church Administrator, Saint Andrew's Chapel (SAC), Sanford, Florida.
 
@@ -148,10 +148,15 @@ Communication today is almost entirely email, with an occasional phone call.
   - **Evening:** (1) that service's standby volunteers, all at once; (2) after 24 hours unclaimed, all available REs not already serving. TE changes are made by the administrator; deacons only by administrator override.
   - Within 72 hours of the service, each 24-hour wait shortens to 4 hours.
   - **After the deadline**, a release goes directly to the administrator and the day-of lead by email, and the man releasing is shown the day-of lead's name with a tap-to-call button and asked to phone him. This is the one place an officer sees another man's phone number (a deliberate exception to ACC-7, Stage 6): only the day-of lead's mobile, only on that release page, only to the man releasing a position in that service, and only until the service ends.
+  - **How tiers run** (Stage 6): each open position has its own clock. Standby offers go out at once when a position is released. The next tier is due 24 hours after the current one began, or 4 hours into the last 72 hours before the service, whichever comes first. For example, a release 80 hours out moves on at 68 hours, not 56. A tier with nobody in it moves on at once. The exception is a position already open at publishing: its standby tier waits the full time, so men answering the standby invitation get the first offer. Nobody is offered the same position twice, and no man is offered a position in a service he already serves. Offers stop at the deadline.
+  - **Claiming** (Stage 6): each man offered gets his own claim link for that position. The first to claim it gets it, and claiming counts as confirming. He leaves that service's standby list and is emailed his guide with a release link. A later claimer sees "filled" without a name. If the service still has standby room and he can stand by, he is offered a button to volunteer instead. An eligible officer may claim without having been offered (CRC-9). The page for that waits for sign-in (Stage 7).
+  - **Freezing** (Stage 6): at the deadline, claims, offers and tiers stop. A man can still confirm his own position, and a release follows the after-deadline rule above. Both are recorded with the lineup.
 - **Standby list:** men volunteer directly for each service (morning: REs and deacons; evening: REs only); the administrator can override.
   - Cap per service: 3 morning, 2 evening.
   - Target per service: 2 morning, 1 evening; the administrator is alerted at the deadline if below target.
-  - Standby volunteers get first offer on releases before the deadline.
+  - Standby volunteers get first offer on releases before the deadline. A man who volunteers while a position in that service is already being offered gets that offer too (Stage 6).
+  - **Invitation** (Stage 6): when a date's lineups publish, each officer who may stand by receives one email for that date. It has a sign-up link for each service he isn't serving in. His sign-up confirmation carries a link to withdraw.
+  - The day-of lead's standby list and check-in view wait for sign-in (Stage 7). Until then, the administrator sees the standby list in Lineup.
 - **Evening:**
   - Elders only in the system. Deacon assistants are shown as "Arranged by the on-duty deacon team."
   - The administrator enters the preacher and available TEs; the system works out how many RE spots there are.
