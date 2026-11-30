@@ -22,6 +22,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/standby"
 	"github.com/sfdeloach/lineup/internal/token"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 //go:embed templates/*.html
@@ -343,7 +344,8 @@ func explainable(err error) bool {
 	for _, e := range []error{token.ErrInvalid, token.ErrUsed, token.ErrExpired, token.ErrRevoked,
 		lineup.ErrNotHolder, lineup.ErrBadState, lineup.ErrServiceCancelled,
 		lineup.ErrFilled, lineup.ErrFrozen, lineup.ErrAlreadyServing, flow.ErrCannotClaim,
-		standby.ErrFull, standby.ErrServing, standby.ErrIneligible, standby.ErrAlready, standby.ErrNotOnList, standby.ErrClosed} {
+		standby.ErrFull, standby.ErrServing, standby.ErrIneligible, standby.ErrAlready, standby.ErrNotOnList, standby.ErrClosed,
+		unavail.ErrUnavailable} {
 		if errors.Is(err, e) {
 			return true
 		}
@@ -401,6 +403,10 @@ func (s *Server) linkProblem(w http.ResponseWriter, v flow.View, tok string, err
 	case errors.Is(err, lineup.ErrAlreadyServing):
 		s.message(w, http.StatusConflict, messageData{Heading: "You're serving in this service",
 			Body: "You already have a position in this service, so you can't take a second one.", Detail: d, Tone: "warn"})
+	case errors.Is(err, unavail.ErrUnavailable):
+		s.message(w, http.StatusConflict, messageData{Heading: "You're marked unavailable",
+			Body:   "The administrator has you down as unavailable for this service, so you can't take a position or stand by in it. If that has changed, please reply to your email.",
+			Detail: d, Tone: "warn"})
 	case errors.Is(err, flow.ErrCannotClaim):
 		s.message(w, http.StatusConflict, messageData{Heading: "This position isn't open to you",
 			Body: "Please reply to your email if you have a question.", Detail: d, Tone: "warn"})

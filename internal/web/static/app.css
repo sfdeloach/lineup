@@ -77,7 +77,11 @@ input:focus-visible, select:focus-visible, .button-link:focus-visible { outline:
 .button.small { display: inline-block; width: auto; min-height: 2.75rem; margin: 0; padding: 0.4rem 0.9rem; font-size: 1rem; }
 form.inline .button { width: auto; margin-top: 0; }
 section.danger { margin-top: 2rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
-ul.grants, ul.services { list-style: none; padding: 0; }
+ul.grants, ul.services, ul.plain { list-style: none; padding: 0; }
+ul.plain li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.25rem 0; }
+.button.secondary { background: #fff; color: var(--ok); border: 2px solid var(--ok); }
+form.filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 1rem; }
+form.filter .button { margin: 0 0 1rem; }
 ul.grants li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem;
   padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
 ul.grants .meta { display: block; font-size: 0.9rem; }

@@ -1,0 +1,19 @@
+{{define "content"}}
+<h1>Confirm the unavailability</h1>
+{{template "status" .}}
+<p>Nothing has changed yet. Marking {{.Preview.Officer.Name}} unavailable ({{.Preview.Entry.Dates}}, {{.Preview.Entry.Services}}) will:</p>
+<ul>
+  {{range .Offered}}<li>Release {{.Position}}, {{when .Service}} · {{service_name .Service}}. It is offered to others at once, standby first.</li>{{end}}
+  {{range .Late}}<li>Release {{.Position}}, {{when .Service}} · {{service_name .Service}}. The deadline has passed, so the administrators and the day-of lead are emailed to fill it by hand.</li>{{end}}
+  {{range .Drafts}}<li>Open {{.Position}} in the draft for {{when .Service}} · {{service_name .Service}}. Nobody has been told of it.</li>{{end}}
+  {{range .Preview.Standby}}<li>Take him off the standby list for {{when .}} · {{service_name .}}.</li>{{end}}
+</ul>
+<p>{{.Preview.Officer.Name}} will be emailed what was released. Links he was sent for these services will stop working.</p>
+<form method="post" action="/admin/unavailability" class="inline" novalidate>
+  {{template "csrf" .}}
+  {{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}
+  <input type="hidden" name="confirm" value="1">
+  <button type="submit" class="button release">Yes, mark him unavailable and release these</button>
+</form>
+<p><a href="/admin/unavailability">No, go back</a></p>
+{{end}}

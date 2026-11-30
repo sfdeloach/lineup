@@ -14,6 +14,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/standby"
 	"github.com/sfdeloach/lineup/internal/token"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // Signup is one service an officer may stand by for, with his sign-up
@@ -41,7 +42,7 @@ func joinable(ctx context.Context, q standby.Querier, o officer.Officer, ss []li
 		}
 		if !errors.Is(err, standby.ErrClosed) && !errors.Is(err, standby.ErrIneligible) &&
 			!errors.Is(err, standby.ErrServing) && !errors.Is(err, standby.ErrAlready) &&
-			!errors.Is(err, standby.ErrFull) {
+			!errors.Is(err, standby.ErrFull) && !errors.Is(err, unavail.ErrUnavailable) {
 			return nil, err
 		}
 	}

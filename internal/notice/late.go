@@ -24,7 +24,7 @@ import (
 // the release link's, keeps the send keys unique to this release. It
 // returns the number queued.
 func EnqueueLate(ctx context.Context, q outbox.Querier, assignmentID, releasedBy, tokenID int64, now time.Time) (int, error) {
-	return enqueueLate(ctx, q, assignmentID, releasedBy, strconv.FormatInt(tokenID, 10), false, now)
+	return enqueueLate(ctx, q, assignmentID, releasedBy, strconv.FormatInt(tokenID, 10), Payload{}, now)
 }
 
 // EnqueueDeactivatedLate is EnqueueLate for a position opened after the
@@ -32,10 +32,19 @@ func EnqueueLate(ctx context.Context, q outbox.Querier, assignmentID, releasedBy
 // message says so, rather than that he released it.
 func EnqueueDeactivatedLate(ctx context.Context, q outbox.Querier, assignmentID, officerID int64, now time.Time) (int, error) {
 	cause := fmt.Sprintf("deactivated-%d-%d", assignmentID, now.Unix())
-	return enqueueLate(ctx, q, assignmentID, officerID, cause, true, now)
+	return enqueueLate(ctx, q, assignmentID, officerID, cause, Payload{Deactivated: true}, now)
 }
 
-func enqueueLate(ctx context.Context, q outbox.Querier, assignmentID, releasedBy int64, cause string, deactivated bool, now time.Time) (int, error) {
+// EnqueueUnavailableLate is EnqueueLate for a position opened after the
+// deadline because its holder was marked unavailable (OFF-8, CRC-7).
+func EnqueueUnavailableLate(ctx context.Context, q outbox.Querier, assignmentID, officerID int64, now time.Time) (int, error) {
+	cause := fmt.Sprintf("unavailable-%d-%d", assignmentID, now.Unix())
+	return enqueueLate(ctx, q, assignmentID, officerID, cause, Payload{Unavailable: true}, now)
+}
+
+// enqueueLate queues the CRC-7 messages. why carries the payload's
+// Deactivated or Unavailable flag, saying why the position opened.
+func enqueueLate(ctx context.Context, q outbox.Querier, assignmentID, releasedBy int64, cause string, why Payload, now time.Time) (int, error) {
 	a, err := lineup.GetAssignment(ctx, q, assignmentID)
 	if err != nil {
 		return 0, err
@@ -58,7 +67,8 @@ func enqueueLate(ctx context.Context, q outbox.Querier, assignmentID, releasedBy
 			to = append(to, lead)
 		}
 	}
-	payload, _ := json.Marshal(Payload{AssignmentID: assignmentID, ReleasedBy: releasedBy, Deactivated: deactivated})
+	payload, _ := json.Marshal(Payload{AssignmentID: assignmentID, ReleasedBy: releasedBy,
+		Deactivated: why.Deactivated, Unavailable: why.Unavailable})
 	n := 0
 	for _, p := range to {
 		if p.Ref == person.OfficerRef(releasedBy) {
@@ -122,7 +132,7 @@ func (c Composer) composeLate(ctx context.Context, tx *sql.Tx, it outbox.Item, o
 		return Notice{}, err
 	}
 	n := Notice{Kind: it.Kind, To: o, Service: s, StartsAt: starts, Position: a.Position, ReleasedBy: by.Name,
-		Deactivated: p.Deactivated}
+		Deactivated: p.Deactivated, Unavailable: p.Unavailable}
 	sb, err := standby.List(ctx, tx, s.ID)
 	if err != nil {
 		return Notice{}, err

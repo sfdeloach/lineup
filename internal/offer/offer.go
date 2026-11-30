@@ -35,6 +35,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/standby"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // Tiers.
@@ -263,7 +264,8 @@ func setNext(ctx context.Context, tx *sql.Tx, id int64, tier int, started, next 
 
 // Recipients lists who a tier of an opening goes to now, in a stable
 // order: standby in sign-up order, others by name. Men already offered
-// it, already serving in the service, or no longer active are left out.
+// it, already serving in the service, no longer active, or unavailable
+// for the service (OFF-7) are left out.
 func Recipients(ctx context.Context, q Querier, o Opening, s lineup.Service, tier int) ([]officer.Officer, error) {
 	var cands []officer.Officer
 	switch {
@@ -288,9 +290,13 @@ func Recipients(ctx context.Context, q Querier, o Opening, s lineup.Service, tie
 			}
 		}
 	}
+	away, err := unavail.Who(ctx, q, s.Date, s.Slot())
+	if err != nil {
+		return nil, err
+	}
 	var out []officer.Officer
 	for _, x := range cands {
-		if !x.Active || x.ID == o.ReleasedBy {
+		if !x.Active || x.ID == o.ReleasedBy || away[x.ID] {
 			continue
 		}
 		serving, err := standby.Serving(ctx, q, s.ID, x.ID)

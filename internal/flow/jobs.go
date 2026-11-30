@@ -13,6 +13,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/offer"
 	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/settings"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // Jobs is what each scheduled job does (GEN-4, NOT-2, NOT-3, REC-1,
@@ -159,8 +160,8 @@ func joinNotes(notes []string, more string) string {
 
 // Sweep returns what the scheduler does on every tick after its jobs:
 // open positions whose next tier is due are offered to it (CRC-3 to
-// CRC-6), and audit entries older than the audit_months setting are
-// deleted (ACC-8).
+// CRC-6), audit entries older than the audit_months setting are deleted
+// (ACC-8), and unavailability that has ended is deleted (OFF-7).
 func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 	return func(ctx context.Context, now time.Time) error {
 		if _, err := offer.Sweep(ctx, d, now); err != nil {
@@ -170,7 +171,10 @@ func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		_, err = audit.Prune(ctx, d, set.AuditMonths, now)
+		if _, err := audit.Prune(ctx, d, set.AuditMonths, now); err != nil {
+			return err
+		}
+		_, err = unavail.Prune(ctx, d, now.In(lineup.Zone).Format(lineup.DateLayout))
 		return err
 	}
 }

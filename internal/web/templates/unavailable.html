@@ -1,0 +1,14 @@
+{{define "content"}}
+<p class="back"><a href="/admin/unavailability">All unavailability</a></p>
+<h1>Add unavailability</h1>
+{{template "status" .}}
+<p>Lineups for the services it covers leave his position open. If he holds a position in a published lineup, or is on standby, you'll see what will happen before anything changes.</p>
+<form method="post" action="/admin/unavailability" novalidate>
+  {{template "csrf" .}}
+  {{template "select" (field .Form "officer" "Officer" "" | required | hint "Elders and deacons. A pastor's evening availability is entered on the service." | choices .Officers)}}
+  {{template "input" (field .Form "from" "From" "date" | required | hint "The first date he can't serve.")}}
+  {{template "input" (field .Form "to" "To" "date" | required | hint "The last date he can't serve. For a single service, enter the same date as From.")}}
+  {{template "checks" (checks .Form "services" "Services" "Tick each service he can't serve. Maundy Thursday counts as evening." "first" "1st service" "second" "2nd service" "evening" "Evening")}}
+  <button type="submit" class="button confirm">Add unavailability</button>
+</form>
+{{end}}

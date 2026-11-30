@@ -15,6 +15,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/settings"
 	"github.com/sfdeloach/lineup/internal/standby"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // guideData is a position guide page.
@@ -47,10 +48,14 @@ type adminService struct {
 	Open        int
 	Next        *scheduler.Job // the next scheduled job, if any
 
-	Standby       []standby.Entry // in sign-up order (STB-6)
-	StandbyTarget int             // STB-4
-	Offers        []adminOpening  // positions being offered (CRC-3 to CRC-6)
+	Standby       []standby.Entry  // in sign-up order (STB-6)
+	StandbyTarget int              // STB-4
+	Offers        []adminOpening   // positions being offered (CRC-3 to CRC-6)
+	Away          map[int64]string // open positions whose base-roster man is unavailable (GEN-2), by assignment
 }
+
+// AwayName is the base-roster man unavailable for an open position, or "".
+func (a adminService) AwayName(assignmentID int64) string { return a.Away[assignmentID] }
 
 // adminOpening is an open position being offered, for the admin page.
 type adminOpening struct {
@@ -138,6 +143,10 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 				a.Open++
 			}
 		}
+		if err := adminAway(r, s.DB, &a); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
 		if err := adminStandby(r, s.DB, &a); err != nil {
 			s.serverError(w, r, err)
 			return
@@ -149,6 +158,34 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderAdmin(w, http.StatusOK, "admin", &d)
+}
+
+// adminAway names, for each open position in a morning lineup, the man
+// the base roster has there if he is unavailable for the service, so the
+// administrator sees why it is open (GEN-2).
+func adminAway(r *http.Request, d *sql.DB, a *adminService) error {
+	if a.Service.Format != "morning" || a.Open == 0 || a.Service.Status == lineup.Cancelled {
+		return nil
+	}
+	away, err := unavail.Who(r.Context(), d, a.Service.Date, a.Service.Slot())
+	if err != nil || len(away) == 0 {
+		return err
+	}
+	es, err := roster.List(r.Context(), d, a.Service.DeaconTeam, a.Service.ServiceNo)
+	if err != nil {
+		return err
+	}
+	who := map[int64]roster.Entry{}
+	for _, e := range es {
+		who[e.Position.ID] = e
+	}
+	a.Away = map[int64]string{}
+	for _, x := range a.Assignments {
+		if e := who[x.Position.ID]; x.State == lineup.Open && e.OfficerID != 0 && away[e.OfficerID] {
+			a.Away[x.ID] = e.Name
+		}
+	}
+	return nil
 }
 
 // adminStandby fills in a service's standby list and open offers.

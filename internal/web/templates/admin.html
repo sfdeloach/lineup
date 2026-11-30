@@ -51,10 +51,11 @@
   <table class="lineup">
     <thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th><th scope="col">Trays</th><th scope="col">Changed</th></tr></thead>
     <tbody>
+    {{$svc := .}}
     {{range .Assignments}}
       <tr class="state-{{.State}}">
         <td>{{.Position.Code}}</td>
-        <td>{{if .Name}}{{.Name}}{{else}}—{{end}}</td>
+        <td>{{if .Name}}{{.Name}}{{else if $svc.AwayName .ID}}— ({{$svc.AwayName .ID}} unavailable){{else}}—{{end}}</td>
         <td>{{if eq .State "assigned"}}Unconfirmed{{else if eq .State "confirmed"}}Confirmed{{else if eq .State "open"}}Open{{else}}Cancelled{{end}}</td>
         <td>{{.Position.Bread}}B / {{.Position.Wine}}W</td>
         <td class="small">{{.UpdatedAt}} by {{.UpdatedBy}}</td>

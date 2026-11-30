@@ -34,7 +34,8 @@ import (
 var adminPages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"admin", "officers", "officer", "deactivate", "staff-list", "staff", "roles", "leads", "audit",
-		"rosters", "homes", "calendar", "occasion", "ligonier", "calendar-confirm"} {
+		"rosters", "homes", "calendar", "occasion", "ligonier", "calendar-confirm",
+		"unavailability", "unavailable", "unavailable-confirm"} {
 		m[name] = template.Must(template.New("").Funcs(adminFuncs).ParseFS(templateFS,
 			"templates/layout.html", "templates/admin-parts.html", "templates/"+name+".html"))
 	}
@@ -119,6 +120,8 @@ var done = map[string]string{
 	"occasion-added":      "Service added.",
 	"occasion-removed":    "Service removed.",
 	"ligonier-saved":      "Ligonier Sunday saved.",
+	"unavail-added":       "Unavailability added. His positions in the services it covers are open, and he is told of any he had been sent.",
+	"unavail-removed":     "Unavailability removed. He is back in draft lineups where his place was still open. Published lineups are unchanged.",
 }
 
 func (s *Server) page(r *http.Request, title, section string) Page {
@@ -248,6 +251,20 @@ type Field struct {
 // Option is one choice in a radio group or select.
 type Option struct{ Value, Label string }
 
+// CheckGroup is a set of checkboxes in one fieldset, for the "checks"
+// template: each box is its own form field, "1" when ticked; problems
+// are reported on the group's name.
+type CheckGroup struct {
+	Field
+	Boxes []Box
+}
+
+// Box is one checkbox.
+type Box struct {
+	Name, Label string
+	Checked     bool
+}
+
 // ID is the control's id, which the error summary links to.
 func (f Field) ID() string {
 	if f.Key != "" {
@@ -278,8 +295,19 @@ var adminFuncs = template.FuncMap{
 		return fd
 	},
 	"required": func(f Field) Field { f.Required = true; return f },
-	"hint":     func(h string, f Field) Field { f.Hint = h; return f },
-	"auto":     func(a string, f Field) Field { f.Autocomplete = a; return f },
+	// checks builds a CheckGroup: checks .Form "services" "Services" "hint" "first" "1st service" ...
+	"checks": func(f *Form, name, label, hint string, pairs ...string) CheckGroup {
+		g := CheckGroup{Field: Field{Name: name, Label: label, Hint: hint, Required: true}}
+		if f != nil {
+			g.Error = f.Problems[name]
+		}
+		for i := 0; i+1 < len(pairs); i += 2 {
+			g.Boxes = append(g.Boxes, Box{pairs[i], pairs[i+1], f != nil && f.Values[pairs[i]] == "1"})
+		}
+		return g
+	},
+	"hint": func(h string, f Field) Field { f.Hint = h; return f },
+	"auto": func(a string, f Field) Field { f.Autocomplete = a; return f },
 	// options adds choices as value, label pairs; the field comes last,
 	// as a pipeline passes it: field ... | options "A" "Team A".
 	"options": func(args ...any) (Field, error) {
@@ -391,6 +419,11 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	r("POST /admin/calendar/{key}", s.occasionSave)
 	r("POST /admin/calendar/{key}/reset", s.occasionReset)
 	r("POST /admin/calendar/{key}/remove", s.occasionRemove)
+
+	r("GET /admin/unavailability", s.unavailList)
+	r("GET /admin/unavailability/new", s.unavailNew)
+	r("POST /admin/unavailability", s.unavailCreate)
+	r("POST /admin/unavailability/{id}/remove", s.unavailRemove)
 }
 
 type navItem struct {

@@ -1,0 +1,21 @@
+{{define "unavailable.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Marked unavailable</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+<p>The administrator has marked you <strong>unavailable</strong> to serve Communion:</p>
+<p style="margin:0 0 16px 16px">{{.AwayDates}}, {{.AwayServices}}</p>
+{{if .Released}}<p>So you are no longer scheduled for:</p>
+<table role="presentation" style="font-size:18px;border-collapse:collapse;margin:0 0 16px">
+{{range .Released}}<tr><td style="padding:4px 16px 4px 0">{{.When}} ({{.Service}})</td><td style="padding:4px 0">{{.Position}}</td></tr>
+{{end}}</table>
+<p>Another officer will be found for each one.</p>
+{{end}}{{if .LeftStandby}}<p>You are no longer on standby for:</p>
+<ul style="margin:0 0 16px">
+{{range .LeftStandby}}<li>{{.When}} ({{.Service}})</li>
+{{end}}</ul>
+{{end}}<p>You don't need to do anything. Links in earlier emails for these services no longer work.</p>
+<p style="font-size:16px;color:#444">If this is a mistake, reply to this email.</p>
+</body>
+</html>
+{{end}}

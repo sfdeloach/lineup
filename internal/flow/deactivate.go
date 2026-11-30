@@ -16,6 +16,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
 	"github.com/sfdeloach/lineup/internal/officer"
+	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/settings"
 	"github.com/sfdeloach/lineup/internal/standby"
@@ -49,7 +50,8 @@ type Released struct {
 	// How it is filled: offered in tiers (before the deadline), sent to
 	// the administrators and the lead (after it, CRC-7), or just opened
 	// (the lineup isn't published yet).
-	How string
+	How          string
+	AssignmentID int64
 }
 
 // How a released position is filled.
@@ -71,19 +73,8 @@ func PreviewDeactivation(ctx context.Context, q settings.Querier, officerID int6
 	if err != nil {
 		return dz, err
 	}
-	for _, h := range held {
-		how := HowOpen
-		if h.s.Status == lineup.Published {
-			late, err := pastDeadline(ctx, q, h.s, now)
-			if err != nil {
-				return dz, err
-			}
-			how = HowOffered
-			if late {
-				how = HowLate
-			}
-		}
-		dz.Released = append(dz.Released, Released{Service: h.s, Position: h.a.Position.Code, How: how})
+	if dz.Released, err = released(ctx, q, held, now); err != nil {
+		return dz, err
 	}
 	if dz.Standby, err = upcoming(ctx, q, `SELECT service_id FROM standby WHERE officer_id = ?`, officerID, now); err != nil {
 		return dz, err
@@ -137,20 +128,7 @@ func DeactivateOfficer(ctx context.Context, tx *sql.Tx, officerID int64, actor s
 		return dz, err
 	}
 	for _, h := range held {
-		if _, err := lineup.Release(ctx, tx, h.a.ID, officerID, actor); err != nil {
-			return dz, err
-		}
-		late, err := pastDeadline(ctx, tx, h.s, now)
-		if err != nil {
-			return dz, err
-		}
-		if late {
-			if _, err := notice.EnqueueDeactivatedLate(ctx, tx, h.a.ID, officerID, now); err != nil {
-				return dz, err
-			}
-			continue
-		}
-		if _, err := offer.Open(ctx, tx, h.a.ID, officerID, now, false); err != nil && !errors.Is(err, offer.ErrClosed) {
+		if err := releaseHeld(ctx, tx, h, officerID, actor, notice.EnqueueDeactivatedLate, now); err != nil {
 			return dz, err
 		}
 	}
@@ -229,6 +207,51 @@ func ReactivateOfficer(ctx context.Context, tx *sql.Tx, officerID int64) error {
 type held struct {
 	a lineup.Assignment
 	s lineup.Service
+}
+
+// released says how each held position would be filled once released.
+func released(ctx context.Context, q settings.Querier, hs []held, now time.Time) ([]Released, error) {
+	var out []Released
+	for _, h := range hs {
+		how := HowOpen
+		if h.s.Status == lineup.Published {
+			late, err := pastDeadline(ctx, q, h.s, now)
+			if err != nil {
+				return nil, err
+			}
+			how = HowOffered
+			if late {
+				how = HowLate
+			}
+		}
+		out = append(out, Released{Service: h.s, Position: h.a.Position.Code, How: how, AssignmentID: h.a.ID})
+	}
+	return out, nil
+}
+
+// releaseHeld releases a position an officer holds, on his behalf,
+// through the normal process: offered in tiers before the deadline
+// (CRC-3, CRC-4), or, after it, the administrators and the day-of lead
+// are told with enqueueLate (CRC-7). A position in a lineup not yet
+// published simply opens. It is shared by deactivation (OFF-3) and
+// unavailability (OFF-8).
+func releaseHeld(ctx context.Context, tx *sql.Tx, h held, officerID int64, actor string,
+	enqueueLate func(context.Context, outbox.Querier, int64, int64, time.Time) (int, error), now time.Time) error {
+	if _, err := lineup.Release(ctx, tx, h.a.ID, officerID, actor); err != nil {
+		return err
+	}
+	late, err := pastDeadline(ctx, tx, h.s, now)
+	if err != nil {
+		return err
+	}
+	if late {
+		_, err := enqueueLate(ctx, tx, h.a.ID, officerID, now)
+		return err
+	}
+	if _, err := offer.Open(ctx, tx, h.a.ID, officerID, now, false); err != nil && !errors.Is(err, offer.ErrClosed) {
+		return err
+	}
+	return nil
 }
 
 // upcomingAssignments are the positions an officer holds, assigned or

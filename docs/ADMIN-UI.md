@@ -2,8 +2,8 @@
 
 How Lineup's admin screens are built, so each new one works the same way.
 Set in Stage 6 with the people-and-roles screens (officers, staff,
-roles, day-of leads, audit log), and followed by the rosters and
-calendar screens. The lineup override and settings screens follow it.
+roles, day-of leads, audit log), and followed by the rosters,
+calendar and unavailability screens. The lineup override and settings screens follow it.
 
 ## Where things live
 
@@ -103,6 +103,11 @@ POST → parseForm (64 KB limit, fields trimmed)
   {{template "radios" (field .Form "office" "Office" "" | required | options "TE" "Pastor" "RE" "Elder")}}
   {{template "select" (field nil "officer" "Lead" "" | key "lead-7" | choices .Officers | value .Current)}}
   ```
+
+  A set of checkboxes is one fieldset: `{{template "checks" (checks .Form
+  "services" "Services" "hint" "first" "1st service" "second" "2nd service")}}`.
+  Each box is its own field, `1` when ticked; a problem goes on the
+  group's name.
 
   `hint "…"` adds a hint. `key` gives a control its own id when a page
   has several forms with the same field name.

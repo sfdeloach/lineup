@@ -9,6 +9,7 @@
     {{template "navlink" (navItem .Section "roles" "/admin/roles" "Roles")}}
     {{template "navlink" (navItem .Section "leads" "/admin/leads" "Day-of leads")}}
     {{template "navlink" (navItem .Section "rosters" "/admin/rosters/A" "Rosters")}}
+    {{template "navlink" (navItem .Section "unavailability" "/admin/unavailability" "Unavailability")}}
     {{template "navlink" (navItem .Section "calendar" "/admin/calendar" "Calendar")}}
     {{template "navlink" (navItem .Section "audit" "/admin/audit" "Audit log")}}
   </ul>
@@ -52,6 +53,22 @@
     <div class="choice">
       <input type="radio" id="{{$.ID}}-{{$i}}" name="{{$.Name}}" value="{{$o.Value}}"{{if eq $o.Value $.Value}} checked{{end}}>
       <label for="{{$.ID}}-{{$i}}">{{$o.Label}}</label>
+    </div>
+    {{end}}
+  </fieldset>
+</div>
+{{end}}
+
+{{define "checks"}}
+<div class="field{{if .Error}} invalid{{end}}">
+  <fieldset id="{{.ID}}"{{with .Describe}} aria-describedby="{{.}}"{{end}}>
+    <legend>{{.Label}}{{if .Required}} <span class="req">(required)</span>{{end}}</legend>
+    {{with .Hint}}<p class="hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
+    {{with .Error}}<p class="error" id="{{$.ID}}-error"><strong>Error:</strong> {{.}}</p>{{end}}
+    {{range .Boxes}}
+    <div class="choice">
+      <input type="checkbox" id="{{$.ID}}-{{.Name}}" name="{{.Name}}" value="1"{{if .Checked}} checked{{end}}>
+      <label for="{{$.ID}}-{{.Name}}">{{.Label}}</label>
     </div>
     {{end}}
   </fieldset>

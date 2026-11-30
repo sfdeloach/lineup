@@ -17,6 +17,25 @@
   {{template "input" (field .Form "mobile" "Mobile" "tel" | hint "Optional. A 10-digit number, such as (407) 555-0100. Only administrators see it." | auto "tel")}}
   <button type="submit" class="button confirm">{{if .New}}Add officer{{else}}Save changes{{end}}</button>
 </form>
+{{if .MayBeAvailable}}
+<section aria-labelledby="unavailable-title">
+  <h2 id="unavailable-title">Unavailability</h2>
+  {{if .Unavailable}}
+  <ul class="plain">
+  {{range .Unavailable}}
+    <li>{{.Dates}}: {{.Services}}
+      <form method="post" action="/admin/unavailability/{{.ID}}/remove" class="inline" novalidate>
+        {{template "csrf" $}}
+        <input type="hidden" name="back" value="/admin/officers/{{.OfficerID}}">
+        <button type="submit" class="button small secondary" aria-label="Remove unavailability, {{.Dates}}">Remove</button>
+      </form>
+    </li>
+  {{end}}
+  </ul>
+  {{else}}<p>None. He is available for every service.</p>{{end}}
+  <p><a class="button-link secondary" href="/admin/unavailability/new?officer={{.Officer.ID}}">Add unavailability for {{.Officer.Name}}</a></p>
+</section>
+{{end}}
 {{if not .New}}
 <section class="danger">
   {{if .Officer.Active}}

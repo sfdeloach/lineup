@@ -234,6 +234,20 @@ func RevokeService(ctx context.Context, q Querier, serviceID int64, now time.Tim
 	return res.RowsAffected()
 }
 
+// RevokeOfficerService switches off an officer's unused links for one
+// service, on its positions or its standby list, such as when he is
+// marked unavailable for it (OFF-8, ACC-5). It returns how many.
+func RevokeOfficerService(ctx context.Context, q Querier, serviceID, officerID int64, now time.Time) (int64, error) {
+	res, err := q.ExecContext(ctx, `
+		UPDATE action_tokens SET revoked_at = ?
+		WHERE service_id = ? AND officer_id = ? AND used_at IS NULL AND revoked_at IS NULL`,
+		now.UTC().Format(stamp), serviceID, officerID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // RevokeOfficer switches off every unused link an officer holds, on any
 // position or service, such as when he is deactivated (OFF-3, ACC-5).
 // It returns how many were revoked.

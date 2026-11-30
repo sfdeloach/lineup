@@ -11,6 +11,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/offer"
 	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/standby"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // ErrCannotClaim is returned when an officer may not take this position:
@@ -27,7 +28,8 @@ var ErrCannotClaim = errors.New("flow: you can't claim this position")
 // claimID makes his confirmation's send key unique: the claim token's ID.
 //
 // Errors: lineup.ErrFilled (someone was first), lineup.ErrFrozen (past
-// the deadline), lineup.ErrAlreadyServing, ErrCannotClaim and
+// the deadline), lineup.ErrAlreadyServing, ErrCannotClaim,
+// unavail.ErrUnavailable and
 // lineup.ErrServiceCancelled.
 func Claim(ctx context.Context, tx *sql.Tx, assignmentID, officerID, claimID int64, now time.Time) (lineup.Assignment, error) {
 	a, err := lineup.GetAssignment(ctx, tx, assignmentID)
@@ -44,6 +46,11 @@ func Claim(ctx context.Context, tx *sql.Tx, assignmentID, officerID, claimID int
 	}
 	if !standby.Eligible(o, s.Format) {
 		return a, ErrCannotClaim
+	}
+	if away, err := unavail.Unavailable(ctx, tx, officerID, s.Date, s.Slot()); err != nil {
+		return a, err
+	} else if away {
+		return a, unavail.ErrUnavailable // OFF-7
 	}
 	deadline, err := notice.Deadline(ctx, tx, s)
 	if err != nil {

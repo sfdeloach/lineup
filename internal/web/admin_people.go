@@ -13,6 +13,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/staff"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // Officers (OFF-1, OFF-3, OFF-10). Administrators see email and mobile
@@ -92,6 +93,10 @@ type officerData struct {
 	Officer officer.Officer // as stored; zero for a new one
 	New     bool
 	Roles   []access.Role
+	// His current and upcoming unavailability (OFF-7), for an active RE
+	// or deacon.
+	Unavailable    []unavail.Entry
+	MayBeAvailable bool
 }
 
 // OfficeName is how an office reads on screen.
@@ -172,6 +177,13 @@ func (s *Server) officerPage(w http.ResponseWriter, r *http.Request, status int,
 		for _, x := range roles {
 			if x.Granted() {
 				d.Roles = append(d.Roles, x)
+			}
+		}
+		if o.Office == officer.RE || o.Office == officer.Deacon {
+			d.MayBeAvailable = true
+			if d.Unavailable, err = unavail.List(r.Context(), s.DB, o.ID, s.today()); err != nil {
+				s.serverError(w, r, err)
+				return
 			}
 		}
 	}

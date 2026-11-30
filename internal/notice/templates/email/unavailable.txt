@@ -1,0 +1,25 @@
+{{define "unavailable.subject"}}Marked unavailable: Communion, {{.AwayDates}}{{end}}
+
+{{define "unavailable.text"}}
+{{.To.Name}},
+
+The administrator has marked you unavailable to serve Communion:
+
+  {{.AwayDates}}, {{.AwayServices}}
+{{if .Released}}
+So you are no longer scheduled for:
+{{range .Released}}
+  {{.When}} ({{.Service}})
+  Position: {{.Position}}
+{{end}}
+Another officer will be found for each one.
+{{end}}{{if .LeftStandby}}
+You are no longer on standby for:
+{{range .LeftStandby}}
+  {{.When}} ({{.Service}})
+{{end}}{{end}}
+You don't need to do anything. Links in earlier emails for these
+services no longer work.
+
+If this is a mistake, reply to this email.
+{{end}}

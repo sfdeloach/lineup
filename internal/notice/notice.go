@@ -42,6 +42,9 @@ const (
 
 	// Moving or cancelling a published service (CAL-5).
 	KindCancelled = "service-cancelled" // to each man assigned or on standby
+
+	// Standing unavailability (OFF-8); see unavailable.go.
+	KindUnavailable = "unavailable" // to the man: what being marked unavailable released
 )
 
 // Payload is what an outbox item for a notice carries: an assignment for
@@ -52,9 +55,17 @@ type Payload struct {
 	OpeningID    int64  `json:"opening_id,omitempty"`
 	ReleasedBy   int64  `json:"released_by,omitempty"` // officer ID (CRC-7)
 	Deactivated  bool   `json:"deactivated,omitempty"` // opened by deactivating him (OFF-3)
+	Unavailable  bool   `json:"unavailable,omitempty"` // opened by marking him unavailable (OFF-8)
 	Date         string `json:"date,omitempty"`        // YYYY-MM-DD
 	MovedTo      string `json:"moved_to,omitempty"`    // YYYY-MM-DD (KindCancelled for a move)
 	Standby      bool   `json:"standby,omitempty"`     // KindCancelled: he was on standby, not serving
+
+	// KindUnavailable: the entry in words, the positions released and
+	// the services whose standby lists he left.
+	AwayDates    string  `json:"away_dates,omitempty"`
+	AwayServices string  `json:"away_services,omitempty"`
+	Released     []int64 `json:"released,omitempty"`     // assignment IDs
+	LeftStandby  []int64 `json:"left_standby,omitempty"` // service IDs
 }
 
 // Notice is everything a message needs, independent of channel.
@@ -72,10 +83,17 @@ type Notice struct {
 
 	ReleasedBy  string   // who released the position (KindLate)
 	Deactivated bool     // KindLate: opened because he was deactivated (OFF-3)
+	Unavailable bool     // KindLate: opened because he was marked unavailable (OFF-8)
 	Standby     []string // the service's standby volunteers' names (KindLate)
 
 	MovedTo   time.Time // KindCancelled: the new date, midnight local; zero when cancelled
 	OnStandby bool      // KindCancelled: he was on standby, not in a position
+
+	// KindUnavailable (OFF-8).
+	AwayDates    string // e.g. "Sun Jan 3, 2027 to Sun Mar 28, 2027"
+	AwayServices string // e.g. "1st service"
+	Released     []Item // the positions he no longer holds
+	LeftStandby  []Item // the services he is no longer on standby for
 
 	Signups     []Signup // standby sign-up links (KindStandbyInvite)
 	WithdrawURL string   // KindStandbyJoined
@@ -210,6 +228,8 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		return c.composeJoined(ctx, tx, it, o, p)
 	case KindCancelled:
 		return c.composeCancelled(ctx, tx, it, o, p)
+	case KindUnavailable:
+		return c.composeUnavailable(ctx, tx, it, o, p)
 	}
 	return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 }

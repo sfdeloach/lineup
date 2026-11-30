@@ -13,6 +13,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/officer"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 var (
@@ -105,6 +106,11 @@ func CanJoin(ctx context.Context, q Querier, s lineup.Service, o officer.Officer
 		return err
 	} else if serving {
 		return ErrServing
+	}
+	if away, err := unavail.Unavailable(ctx, q, o.ID, s.Date, s.Slot()); err != nil {
+		return err
+	} else if away {
+		return unavail.ErrUnavailable // OFF-7
 	}
 	var on, count int
 	if err := q.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(officer_id = ?), 0)

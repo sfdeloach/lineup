@@ -115,6 +115,21 @@ go run ./cmd/lineup alerts ack 1
     or team can then change. A roster change reaches lineups generated
     afterwards; drafts already generated have a button to rebuild them,
     and published lineups never change.
+  - **Unavailability:** an elder or deacon who can't serve some services
+    for a time: a date range (one date for a single service) and any of
+    1st service, 2nd service and evening (Maundy Thursday counts as
+    evening). Lineups generated while it applies leave his position
+    open, and the Lineups page says why. His positions in drafts open
+    at once. If he holds a published position or is on standby, a page
+    first shows what will happen; then each position is released as if
+    he had released it himself (offered in tiers, or after the deadline
+    sent to the administrator and the day-of lead), he leaves those
+    standby lists, his links for them stop working, and he gets one
+    email saying what was released. While it applies he isn't offered
+    positions or invited to stand by in those services. Removing it
+    puts him back in drafts where his place is still open. Each entry
+    is deleted the day after it ends. His officer page lists his
+    entries too.
   - **Calendar:** twelve months of dates, each marked as by the rule,
     changed, added or cancelled, with its lineup's state. Move, retime
     or cancel any date, add one, or put it back on the rule; enter each
@@ -123,8 +138,8 @@ go run ./cmd/lineup alerts ack 1
     cancelled, each man serving or on standby is emailed that it was
     cancelled or moved, his links stop working, and a moved date's
     lineup is drawn up afresh from that month's roster.
-  - **Audit log:** every change to people, roles, leads, rosters, the
-    calendar and settings,
+  - **Audit log:** every change to people (including unavailability),
+    roles, leads, rosters, the calendar and settings,
     kept 12 months (`audit_months`), with names but never contact
     details. `go run ./cmd/lineup audit` lists it too.
 

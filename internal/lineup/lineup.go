@@ -12,6 +12,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/roster"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // DateLayout is how service dates are written and stored.
@@ -126,7 +127,8 @@ var DefaultMorningTimes = []string{"09:30", "11:00"}
 // times (the 1st service first), each built from the base roster for
 // that month's deacon team and that service's list (GEN-1), never from
 // an earlier lineup. Positions that are vacant in the base roster, or
-// held by an officer who is no longer active, start open (OFF-6, OFF-2).
+// held by an officer who is no longer active or is unavailable for that
+// service, start open (OFF-6, OFF-2, GEN-2).
 // Every assignment starts unconfirmed.
 //
 // It is all or nothing, and refuses a date that already has morning
@@ -183,11 +185,11 @@ func GenerateMorningTx(ctx context.Context, tx *sql.Tx, date time.Time, times []
 			return nil, err
 		}
 		sid, _ := res.LastInsertId()
-		if err := fill(ctx, tx, sid, team, no, ActorSystem); err != nil {
-			return nil, err
-		}
 		s, err := GetService(ctx, tx, sid)
 		if err != nil {
+			return nil, err
+		}
+		if err := fill(ctx, tx, s, ActorSystem); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -195,26 +197,40 @@ func GenerateMorningTx(ctx context.Context, tx *sql.Tx, date time.Time, times []
 	return out, nil
 }
 
+// Slot is which of a day's services this is, for standing unavailability
+// (OFF-7): Maundy Thursday counts as evening.
+func (s Service) Slot() unavail.Slot { return unavail.SlotOf(s.Format, s.ServiceNo, s.Occasion) }
+
 // fill adds one assignment per position to a new or emptied service,
-// from the base roster for the team and service list (GEN-1, OFF-6).
-func fill(ctx context.Context, tx *sql.Tx, serviceID int64, team string, serviceNo int, actor string) error {
-	entries, err := roster.List(ctx, tx, team, serviceNo)
+// from the base roster for its team and service list (GEN-1, OFF-6). A
+// man unavailable for the service is left out, so his position starts
+// open; the base roster is unchanged (GEN-2).
+func fill(ctx context.Context, tx *sql.Tx, s Service, actor string) error {
+	entries, err := roster.List(ctx, tx, s.DeaconTeam, s.ServiceNo)
+	if err != nil {
+		return err
+	}
+	away, err := unavail.Who(ctx, tx, s.Date, s.Slot())
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
 		state, who := Assigned, any(e.OfficerID)
-		if e.OfficerID == 0 {
+		if e.OfficerID == 0 || away[e.OfficerID] {
 			state, who = Open, nil
 		}
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO assignments (service_id, position_id, officer_id, state, updated_by)
-			VALUES (?, ?, ?, ?, ?)`, serviceID, e.Position.ID, who, state, actor)
+			VALUES (?, ?, ?, ?, ?)`, s.ID, e.Position.ID, who, state, actor)
 		if err != nil {
-			return fmt.Errorf("service %d %s: %w", serviceNo, e.Position.Code, err)
+			return fmt.Errorf("service %d %s: %w", s.ServiceNo, e.Position.Code, err)
 		}
 		aid, _ := res.LastInsertId()
-		if err := recordEvent(ctx, tx, aid, "", state, e.OfficerID, actor); err != nil {
+		var holder int64
+		if state == Assigned {
+			holder = e.OfficerID
+		}
+		if err := recordEvent(ctx, tx, aid, "", state, holder, actor); err != nil {
 			return err
 		}
 	}
@@ -261,7 +277,61 @@ func RebuildDraft(ctx context.Context, tx *sql.Tx, serviceID int64, actor string
 	if _, err := tx.ExecContext(ctx, `DELETE FROM assignments WHERE service_id = ?`, s.ID); err != nil {
 		return err
 	}
-	return fill(ctx, tx, s.ID, s.DeaconTeam, s.ServiceNo, actor)
+	return fill(ctx, tx, s, actor)
+}
+
+// RestoreDraft puts an officer back in a draft lineup where the base
+// roster has him and his position is still open, such as when his
+// unavailability is removed (GEN-2). It doesn't if he is inactive or
+// still unavailable for the service, or already serves in it. It
+// returns the position codes he was put back in.
+func RestoreDraft(ctx context.Context, tx *sql.Tx, serviceID, officerID int64, actor string) ([]string, error) {
+	s, err := GetService(ctx, tx, serviceID)
+	if err != nil {
+		return nil, err
+	}
+	if s.Status != Draft || s.Format != "morning" {
+		return nil, nil
+	}
+	if away, err := unavail.Unavailable(ctx, tx, officerID, s.Date, s.Slot()); err != nil || away {
+		return nil, err
+	}
+	var serving int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM assignments WHERE service_id = ? AND officer_id = ?`,
+		s.ID, officerID).Scan(&serving); err != nil || serving > 0 {
+		return nil, err
+	}
+	entries, err := roster.List(ctx, tx, s.DeaconTeam, s.ServiceNo) // active officers only
+	if err != nil {
+		return nil, err
+	}
+	var put []string
+	for _, e := range entries {
+		if e.OfficerID != officerID {
+			continue
+		}
+		res, err := tx.ExecContext(ctx, `
+			UPDATE assignments SET state = 'assigned', officer_id = ?, updated_by = ?,
+			    updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+			WHERE service_id = ? AND position_id = ? AND state = 'open' AND officer_id IS NULL`,
+			officerID, actor, s.ID, e.Position.ID)
+		if err != nil {
+			return put, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			continue
+		}
+		var aid int64
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM assignments WHERE service_id = ? AND position_id = ?`,
+			s.ID, e.Position.ID).Scan(&aid); err != nil {
+			return put, err
+		}
+		if err := recordEvent(ctx, tx, aid, Open, Assigned, officerID, actor); err != nil {
+			return put, err
+		}
+		put = append(put, e.Position.Code)
+	}
+	return put, nil
 }
 
 // Drafts returns the morning draft services from a date on, by date.
