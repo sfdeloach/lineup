@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>Audit log</h1>
+{{template "status" .}}
+<p>Changes to people, roles, day-of leads and settings, newest first{{if .Months}}, kept for {{.Months}} months{{end}}. Contact details are never recorded: an email or mobile change shows only that it changed. Changes to a lineup are kept with the lineup.</p>
+{{if .Entries}}
+<table class="stack">
+  <caption>The latest {{len .Entries}} changes</caption>
+  <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Change</th></tr></thead>
+  <tbody>
+  {{range .Entries}}
+    <tr>
+      <td data-label="When">{{$.At .}}</td>
+      <td data-label="Who">{{.Actor}}{{with .OnBehalfOf}} for {{.}}{{end}}</td>
+      <td data-label="What">{{$.What .}}</td>
+      <td data-label="Change">{{.Action}}{{with .Detail}}: {{.}}{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}<p>No changes recorded yet.</p>{{end}}
+{{end}}

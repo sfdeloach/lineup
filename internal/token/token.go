@@ -219,3 +219,17 @@ func RevokeAssignment(ctx context.Context, q Querier, assignmentID, officerID in
 		now.UTC().Format(stamp), assignmentID, officerID)
 	return err
 }
+
+// RevokeOfficer switches off every unused link an officer holds, on any
+// position or service, such as when he is deactivated (OFF-3, ACC-5).
+// It returns how many were revoked.
+func RevokeOfficer(ctx context.Context, q Querier, officerID int64, now time.Time) (int64, error) {
+	res, err := q.ExecContext(ctx, `
+		UPDATE action_tokens SET revoked_at = ?
+		WHERE officer_id = ? AND used_at IS NULL AND revoked_at IS NULL`,
+		now.UTC().Format(stamp), officerID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

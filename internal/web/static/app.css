@@ -37,3 +37,63 @@ tr.state-open td:nth-child(3) { color: var(--warn); font-weight: bold; }
 .call-who { margin: 0 0 0.25rem; }
 a.button.call { text-align: center; text-decoration: none; line-height: 1.3; }
 a.button.call .number { font-size: 1rem; }
+
+/* Admin screens (docs/ADMIN-UI.md). NFR-2: labels always visible, text
+   at least 18 px, controls at least 44 px tall, AA contrast, a visible
+   focus outline, and nothing told by color alone. */
+.skip { position: absolute; left: -999px; top: 0; padding: 0.5rem 1rem; background: var(--ink); color: #fff; }
+.skip:focus { left: 0.5rem; z-index: 10; }
+main:focus { outline: none; }
+nav.admin ul, ul.filters { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; list-style: none; margin: 0.5rem 0 0; padding: 0; }
+nav.admin a, ul.filters a { display: inline-block; min-height: 2.75rem; padding: 0.55rem 0.25rem; }
+nav.admin a[aria-current="page"], ul.filters a[aria-current="page"] { font-weight: bold; color: var(--ink); text-decoration-thickness: 3px; }
+.back { margin: 0; }
+.banner.ok { border-color: var(--ok); color: var(--ok); background: #eef6f1; }
+.banner p { margin: 0; }
+.error-summary { margin: 1rem 0; padding: 0.75rem 1rem; border: 3px solid var(--warn); border-radius: 6px; }
+.error-summary h2 { margin-top: 0; color: var(--warn); }
+.error-summary a { color: var(--warn); font-weight: bold; }
+.field { margin: 0 0 1.25rem; }
+.field.invalid { padding-left: 0.75rem; border-left: 4px solid var(--warn); }
+.field label, .field legend { display: block; font-weight: bold; margin-bottom: 0.25rem; }
+.field fieldset { border: 0; margin: 0; padding: 0; }
+.req { font-weight: normal; color: var(--muted); }
+.hint { margin: 0 0 0.35rem; color: var(--muted); }
+.error { margin: 0 0 0.35rem; color: var(--warn); }
+.field input[type="text"], .field input[type="email"], .field input[type="tel"], .field select {
+  display: block; width: 100%; max-width: 28rem; min-height: 2.75rem; padding: 0.4rem 0.6rem;
+  font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--muted); border-radius: 4px; }
+.field [aria-invalid="true"] { border-color: var(--warn); }
+.choice { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
+.choice input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--ok); }
+.choice label { font-weight: normal; margin: 0; }
+input:focus-visible, select:focus-visible, .button-link:focus-visible { outline: 3px solid #0b4f8a; outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.button-link { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 1rem; border-radius: 8px;
+  background: var(--ok); color: #fff; border: 2px solid var(--ok); text-decoration: none; }
+.button-link.secondary { background: #fff; color: var(--ok); }
+.button-link.release { background: #fff; color: var(--warn); border-color: var(--warn); }
+.button.small { display: inline-block; width: auto; min-height: 2.75rem; margin: 0; padding: 0.4rem 0.9rem; font-size: 1rem; }
+form.inline .button { width: auto; margin-top: 0; }
+section.danger { margin-top: 2rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+ul.grants, ul.services { list-style: none; padding: 0; }
+ul.grants li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem;
+  padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+ul.grants .meta { display: block; font-size: 0.9rem; }
+ul.services li { padding: 0.5rem 0 1rem; border-bottom: 1px solid var(--line); }
+ul.services h3 { margin: 0.5rem 0 0.25rem; font-size: 1.1rem; }
+ul.effects li { margin: 0.25rem 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+table.stack { width: 100%; border-collapse: collapse; font-size: 1rem; }
+table.stack caption { text-align: left; color: var(--muted); padding: 0.25rem 0; }
+table.stack th, table.stack td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.stack td { overflow-wrap: anywhere; }
+/* On a phone, each row becomes a card, labelled field by field. */
+@media (max-width: 40rem) {
+  table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.stack, table.stack caption, table.stack tbody, table.stack tr, table.stack th, table.stack td { display: block; }
+  table.stack tr { padding: 0.5rem 0; border-bottom: 2px solid var(--line); }
+  table.stack th, table.stack td { border: 0; padding: 0.15rem 0; }
+  table.stack td::before { content: attr(data-label) ": "; font-weight: bold; }
+  table.lineup { display: block; overflow-x: auto; }
+}

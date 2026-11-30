@@ -1,0 +1,68 @@
+{{/* Shared parts of the admin screens. Conventions: docs/ADMIN-UI.md. */}}
+
+{{define "nav"}}
+<nav class="admin" aria-label="Administration">
+  <ul>
+    {{template "navlink" (navItem .Section "lineups" "/admin" "Lineups")}}
+    {{template "navlink" (navItem .Section "officers" "/admin/officers" "Officers")}}
+    {{template "navlink" (navItem .Section "staff" "/admin/staff" "Staff")}}
+    {{template "navlink" (navItem .Section "roles" "/admin/roles" "Roles")}}
+    {{template "navlink" (navItem .Section "leads" "/admin/leads" "Day-of leads")}}
+    {{template "navlink" (navItem .Section "audit" "/admin/audit" "Audit log")}}
+  </ul>
+</nav>
+{{end}}
+
+{{define "navlink"}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}
+
+{{/* Every admin form includes this. Empty until Stage 7 adds CSRF tokens. */}}
+{{define "csrf"}}{{end}}
+
+{{/* The banner after a change, and the notice that this is local only. */}}
+{{define "status"}}
+<p class="note">Local access only: these screens have no sign-in yet.</p>
+{{with .Done}}<p class="banner ok" role="status">{{.}}</p>{{end}}
+{{with .Problem}}<div class="banner warn" role="alert"><p><strong>That wasn't done.</strong> {{.}}</p></div>{{end}}
+{{with .Form}}{{if .Problems}}
+<div class="error-summary" role="alert" aria-labelledby="error-summary-title">
+  <h2 id="error-summary-title">There is a problem</h2>
+  <ul>{{range .List}}<li><a href="#f-{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+</div>
+{{end}}{{end}}
+{{end}}
+
+{{define "input"}}
+<div class="field{{if .Error}} invalid{{end}}">
+  <label for="{{.ID}}">{{.Label}}{{if .Required}} <span class="req">(required)</span>{{end}}</label>
+  {{with .Hint}}<p class="hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
+  {{with .Error}}<p class="error" id="{{$.ID}}-error"><strong>Error:</strong> {{.}}</p>{{end}}
+  <input id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{with .Autocomplete}} autocomplete="{{.}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{with .Describe}} aria-describedby="{{.}}"{{end}}>
+</div>
+{{end}}
+
+{{define "radios"}}
+<div class="field{{if .Error}} invalid{{end}}">
+  <fieldset id="{{.ID}}"{{with .Describe}} aria-describedby="{{.}}"{{end}}>
+    <legend>{{.Label}}{{if .Required}} <span class="req">(required)</span>{{end}}</legend>
+    {{with .Hint}}<p class="hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
+    {{with .Error}}<p class="error" id="{{$.ID}}-error"><strong>Error:</strong> {{.}}</p>{{end}}
+    {{range $i, $o := .Options}}
+    <div class="choice">
+      <input type="radio" id="{{$.ID}}-{{$i}}" name="{{$.Name}}" value="{{$o.Value}}"{{if eq $o.Value $.Value}} checked{{end}}>
+      <label for="{{$.ID}}-{{$i}}">{{$o.Label}}</label>
+    </div>
+    {{end}}
+  </fieldset>
+</div>
+{{end}}
+
+{{define "select"}}
+<div class="field{{if .Error}} invalid{{end}}">
+  <label for="{{.ID}}">{{.Label}}{{if .Required}} <span class="req">(required)</span>{{end}}</label>
+  {{with .Hint}}<p class="hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
+  {{with .Error}}<p class="error" id="{{$.ID}}-error"><strong>Error:</strong> {{.}}</p>{{end}}
+  <select id="{{.ID}}" name="{{.Name}}"{{if .Error}} aria-invalid="true"{{end}}{{with .Describe}} aria-describedby="{{.}}"{{end}}>
+    {{range .Options}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+  </select>
+</div>
+{{end}}

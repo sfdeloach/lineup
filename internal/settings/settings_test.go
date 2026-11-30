@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/audit"
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/settings"
 )
@@ -34,8 +35,8 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(es) != 7 {
-		t.Errorf("List has %d entries, want 7", len(es))
+	if len(es) != 8 {
+		t.Errorf("List has %d entries, want 8", len(es))
 	}
 	for _, e := range es {
 		if !e.Default {
@@ -87,6 +88,8 @@ func TestSet(t *testing.T) {
 		{settings.DeadlineDays, "0"},  // the day of the service
 		{settings.DeadlineDays, "5"},  // before the reminder
 		{settings.Paused, "yes"},
+		{settings.AuditMonths, "0"},
+		{settings.AuditMonths, "121"},
 	}
 	for _, b := range bad {
 		err := settings.Set(ctx, d, b.key, b.value, "staff:1")
@@ -151,5 +154,39 @@ func TestDue(t *testing.T) {
 	}
 	if _, err := s.Due("2027-1-3"); err == nil {
 		t.Error("bad date accepted")
+	}
+}
+
+// ACC-8: every settings change is in the audit log, with the actor and
+// the old and new value; refused or unchanged values add nothing.
+func TestSetAudited(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	if s := settings.Default(); s.AuditMonths != 12 {
+		t.Errorf("default audit_months = %d, want 12", s.AuditMonths)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(settings.Set(ctx, d, settings.AuditMonths, "18", "cli"))
+	must(settings.SetPaused(ctx, d, true, "cli"))
+	must(settings.SetPaused(ctx, d, true, "cli")) // already paused: not logged
+	settings.Set(ctx, d, settings.PublishDays, "ten", "cli")
+	es, err := audit.List(ctx, d, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 2 {
+		t.Fatalf("audit has %d entries, want 2: %+v", len(es), es)
+	}
+	if e := es[0]; e.Kind != audit.Setting || e.Subject != settings.Paused || e.Actor != "cli" ||
+		e.Detail != "messages_paused: false → true" {
+		t.Errorf("newest entry %+v", e)
+	}
+	if e := es[1]; e.Subject != settings.AuditMonths || e.Detail != "audit_months: 12 → 18" {
+		t.Errorf("older entry %+v", e)
 	}
 }

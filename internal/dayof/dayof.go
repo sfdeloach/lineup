@@ -32,6 +32,35 @@ func SetDefault(ctx context.Context, q person.Querier, officerID int64) error {
 	return nil
 }
 
+// ClearDefault leaves no default day-of lead, such as when the default
+// man is deactivated (OFF-3). Services with a lead of their own keep him.
+func ClearDefault(ctx context.Context, q person.Querier) error {
+	_, err := q.ExecContext(ctx, `DELETE FROM day_of_lead_default`)
+	return err
+}
+
+// Default returns the default day-of lead's officer ID, or 0 when none
+// is set. He may since have been deactivated.
+func Default(ctx context.Context, q person.Querier) (int64, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT officer_id FROM day_of_lead_default WHERE id = 1`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
+// Own returns the officer ID of a service's own lead, or 0 when it uses
+// the default.
+func Own(ctx context.Context, q person.Querier, serviceID int64) (int64, error) {
+	var id sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT day_of_lead_id FROM services WHERE id = ?`, serviceID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNoService
+	}
+	return id.Int64, err
+}
+
 // SetForService gives one service its own day-of lead, in place of the
 // default. The database refuses anyone but an active officer.
 func SetForService(ctx context.Context, q person.Querier, serviceID, officerID int64) error {

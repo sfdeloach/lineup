@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/sfdeloach/lineup/internal/check"
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/staff"
@@ -78,5 +79,31 @@ func TestEmailUniqueAcrossOfficersAndStaff(t *testing.T) {
 	}
 	if _, err := d.ExecContext(ctx, `UPDATE staff SET email = 'elder.able@example.org' WHERE id = ?`, s.ID); err == nil {
 		t.Error("staff email updated to an officer email: want error")
+	}
+}
+
+// OFF-1: Update stores a staff member's name and email; an email an
+// officer uses is refused as a field problem.
+func TestUpdate(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.Seeded(t)
+	s, err := staff.ByName(ctx, d, "Assistant Ford")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Name, s.Email = "Assistant Fordham", "assistant.fordham@example.org"
+	got, err := staff.Update(ctx, d, s)
+	if err != nil || got.Name != "Assistant Fordham" || got.Email != "assistant.fordham@example.org" {
+		t.Fatalf("Update = %+v, %v", got, err)
+	}
+	o, err := officer.ByName(ctx, d, "Elder Able")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Email = o.Email
+	_, err = staff.Update(ctx, d, s)
+	var ce *check.Error
+	if !errors.As(err, &ce) || ce.Problems["email"] == "" {
+		t.Errorf("officer's email: err = %v", err)
 	}
 }

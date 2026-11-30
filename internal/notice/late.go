@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/access"
@@ -23,6 +24,18 @@ import (
 // the release link's, keeps the send keys unique to this release. It
 // returns the number queued.
 func EnqueueLate(ctx context.Context, q outbox.Querier, assignmentID, releasedBy, tokenID int64, now time.Time) (int, error) {
+	return enqueueLate(ctx, q, assignmentID, releasedBy, strconv.FormatInt(tokenID, 10), false, now)
+}
+
+// EnqueueDeactivatedLate is EnqueueLate for a position opened after the
+// deadline because its holder was deactivated (OFF-3, CRC-7). The
+// message says so, rather than that he released it.
+func EnqueueDeactivatedLate(ctx context.Context, q outbox.Querier, assignmentID, officerID int64, now time.Time) (int, error) {
+	cause := fmt.Sprintf("deactivated-%d-%d", assignmentID, now.Unix())
+	return enqueueLate(ctx, q, assignmentID, officerID, cause, true, now)
+}
+
+func enqueueLate(ctx context.Context, q outbox.Querier, assignmentID, releasedBy int64, cause string, deactivated bool, now time.Time) (int, error) {
 	a, err := lineup.GetAssignment(ctx, q, assignmentID)
 	if err != nil {
 		return 0, err
@@ -45,14 +58,14 @@ func EnqueueLate(ctx context.Context, q outbox.Querier, assignmentID, releasedBy
 			to = append(to, lead)
 		}
 	}
-	payload, _ := json.Marshal(Payload{AssignmentID: assignmentID, ReleasedBy: releasedBy})
+	payload, _ := json.Marshal(Payload{AssignmentID: assignmentID, ReleasedBy: releasedBy, Deactivated: deactivated})
 	n := 0
 	for _, p := range to {
 		if p.Ref == person.OfficerRef(releasedBy) {
 			continue // an administrator releasing his own position knows
 		}
 		ok, err := outbox.Enqueue(ctx, q, outbox.Item{
-			SendKey: fmt.Sprintf("%s:%d:%s", KindLate, tokenID, p.Ref), Channel: ChannelFor(p),
+			SendKey: fmt.Sprintf("%s:%s:%s", KindLate, cause, p.Ref), Channel: ChannelFor(p),
 			Kind: KindLate, To: p.Ref, Payload: payload,
 		}, now)
 		if err != nil {
@@ -108,7 +121,8 @@ func (c Composer) composeLate(ctx context.Context, tx *sql.Tx, it outbox.Item, o
 	if err != nil {
 		return Notice{}, err
 	}
-	n := Notice{Kind: it.Kind, To: o, Service: s, StartsAt: starts, Position: a.Position, ReleasedBy: by.Name}
+	n := Notice{Kind: it.Kind, To: o, Service: s, StartsAt: starts, Position: a.Position, ReleasedBy: by.Name,
+		Deactivated: p.Deactivated}
 	sb, err := standby.List(ctx, tx, s.ID)
 	if err != nil {
 		return Notice{}, err

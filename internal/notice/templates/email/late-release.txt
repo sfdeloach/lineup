@@ -3,7 +3,7 @@
 {{define "late-release.text"}}
 {{.To.Name}},
 
-{{.ReleasedBy}} has released his position after the deadline:
+{{if .Deactivated}}{{.ReleasedBy}} is no longer serving, so his position is open after the deadline:{{else}}{{.ReleasedBy}} has released his position after the deadline:{{end}}
 
   {{.When}} ({{.ServiceName}})
   Position: {{.PositionName}} ({{.Position.Code}})

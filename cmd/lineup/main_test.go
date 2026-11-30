@@ -399,6 +399,15 @@ func TestCLISettings(t *testing.T) {
 	if code, out := cli(t, "resume", "-db", dbPath); code != 0 || !strings.Contains(out, "Resumed") {
 		t.Errorf("resume: %d %q", code, out)
 	}
+
+	// ACC-8: the CLI's settings changes are in the audit log.
+	code, out = cli(t, "audit", "-db", dbPath)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if code != 0 || len(lines) != 3 ||
+		!strings.Contains(lines[0], "cli       setting messages_paused: set (messages_paused: true → false)") ||
+		!strings.Contains(lines[2], "setting publish_days: set (publish_days: 10 → 12)") {
+		t.Errorf("audit: %d\n%s", code, out)
+	}
 }
 
 // serve starts, answers, and shuts down cleanly when cancelled.

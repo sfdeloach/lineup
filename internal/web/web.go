@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/flow"
@@ -34,7 +33,7 @@ var staticFS embed.FS
 // pages are parsed once: each page template with the shared layout.
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{"action", "message", "filled", "guide", "admin"} {
+	for _, name := range []string{"action", "message", "filled", "guide"} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return m
@@ -68,7 +67,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /a/{token}", s.actionSubmit)
 	mux.HandleFunc("POST /a/{token}/standby", s.standbyInstead)
 	mux.HandleFunc("GET /guide/{code}", s.guide)
-	mux.Handle("GET /admin", localOnly(http.HandlerFunc(s.admin)))
+	s.adminRoutes(mux)
 	static, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	return secureHeaders(mux)
@@ -89,14 +88,15 @@ func secureHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// localOnly refuses requests that don't come from this machine. The
-// administrator page has no sign-in yet (ACC-4, ACC-6 come later), so
-// it is a development stub reachable only locally.
+// localOnly refuses requests that don't come from this machine, or that
+// are addressed to another name for it (see loopbackHost). The admin
+// screens have no sign-in yet (ACC-4, ACC-6 come in Stage 7), so they
+// are reachable only locally.
 func localOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		ip := net.ParseIP(host)
-		if err != nil || ip == nil || !ip.IsLoopback() {
+		if err != nil || ip == nil || !ip.IsLoopback() || !loopbackHost(r.Host) {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
@@ -141,11 +141,7 @@ func (d messageData) CallNumber() string {
 	if d.Call == nil {
 		return ""
 	}
-	m := d.Call.Mobile
-	if len(m) == 12 && strings.HasPrefix(m, "+1") {
-		return "(" + m[2:5] + ") " + m[5:8] + "-" + m[8:]
-	}
-	return m
+	return displayMobile(d.Call.Mobile)
 }
 
 // releasedLate is the page after a release made past the deadline

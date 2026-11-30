@@ -48,6 +48,7 @@ type Payload struct {
 	ServiceID    int64  `json:"service_id,omitempty"`
 	OpeningID    int64  `json:"opening_id,omitempty"`
 	ReleasedBy   int64  `json:"released_by,omitempty"` // officer ID (CRC-7)
+	Deactivated  bool   `json:"deactivated,omitempty"` // opened by deactivating him (OFF-3)
 	Date         string `json:"date,omitempty"`        // YYYY-MM-DD
 }
 
@@ -64,8 +65,9 @@ type Notice struct {
 	GuideURL   string
 	Deadline   time.Time // the confirmation deadline (reminder)
 
-	ReleasedBy string   // who released the position (KindLate)
-	Standby    []string // the service's standby volunteers' names (KindLate)
+	ReleasedBy  string   // who released the position (KindLate)
+	Deactivated bool     // KindLate: opened because he was deactivated (OFF-3)
+	Standby     []string // the service's standby volunteers' names (KindLate)
 
 	Signups     []Signup // standby sign-up links (KindStandbyInvite)
 	WithdrawURL string   // KindStandbyJoined

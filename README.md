@@ -28,6 +28,7 @@ positions, and fill openings.
 - [Specification](docs/SPEC.md): context, roles, decisions
 - [Requirements](docs/REQUIREMENTS.md): numbered, testable requirements
 - [Decision records](docs/decisions/): solution and stack choices
+- [Admin screen conventions](docs/ADMIN-UI.md): layout, forms, HTMX and accessibility
 
 ## Stack
 
@@ -79,10 +80,30 @@ go run ./cmd/lineup alerts ack 1
 
 - Mailpit: <http://localhost:8025>. Open an email and follow its confirm
   or release link.
-- Lineups: <http://127.0.0.1:8080/admin>. This is a development view with
-  no sign-in, reachable only from this machine. It shows open alerts,
-  whether messages are paused, each service's next scheduled job, its
-  standby list and the positions being offered.
+- Admin screens: <http://127.0.0.1:8080/admin>. They have no sign-in yet
+  (that comes in Stage 7), so they answer only to this machine, by its
+  own name, and refuse form posts from other sites. They hold:
+  - **Lineups:** open alerts, whether messages are paused, each service's
+    next scheduled job, its standby list and the positions being offered.
+  - **Officers:** add and edit officers (name, office, team, email,
+    mobile), and download the list as a spreadsheet (CSV). An officer's
+    office and team can't change while he is on a base roster or holds
+    an upcoming position.
+  - **Deactivate an officer:** a page first shows what will happen. Then
+    his upcoming positions are opened and offered in the usual tiers (or,
+    after the deadline, sent to the administrator and the day-of lead),
+    he leaves standby, his links stop working, he receives nothing more,
+    and he stops being a day-of lead. An alert lists what was done.
+  - **Staff:** people who aren't officers, by name and email.
+  - **Roles:** administrators (officers or staff) and viewers (staff
+    only). The last active administrator can't be removed.
+  - **Day-of leads:** the default lead and each upcoming service's own.
+  - **Audit log:** every change to people, roles, leads and settings,
+    kept 12 months (`audit_months`), with names but never contact
+    details. `go run ./cmd/lineup audit` lists it too.
+
+  How the screens are built, for anyone adding one, is in
+  [docs/ADMIN-UI.md](docs/ADMIN-UI.md).
 
 Publishing also emails a standby invitation to each officer who could
 stand by for a service he isn't serving in. Its link puts him on the

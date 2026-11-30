@@ -1,6 +1,7 @@
 // Package settings holds what the administrator can change without a
-// restart: when scheduled sends happen (CAL-8) and the switch that
-// pauses all outgoing messages (NFR-9).
+// restart: when scheduled sends happen (CAL-8), the switch that pauses
+// all outgoing messages (NFR-9), and how long the audit log is kept
+// (ACC-8). Every change is recorded in the audit log.
 //
 // Values live in the settings table. A key with no row has the default
 // written here, so a fresh database needs no setup and the defaults are
@@ -17,6 +18,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/audit"
 	"github.com/sfdeloach/lineup/internal/lineup"
 )
 
@@ -29,6 +31,7 @@ const (
 	DeadlineDays = "deadline_days" // days before: freeze and summary (REC-1, NOT-3)
 	DeadlineAt   = "deadline_at"
 	Paused       = "messages_paused" // "true" holds every outgoing message (NFR-9)
+	AuditMonths  = "audit_months"    // months the audit log is kept (ACC-8)
 )
 
 // defaults, per SPEC §5: publish 9:00 am on day −10, reminder 9:00 am on
@@ -41,6 +44,7 @@ var defaults = map[string]string{
 	DeadlineDays: "2",
 	DeadlineAt:   "17:00",
 	Paused:       "false",
+	AuditMonths:  "12",
 }
 
 // Help describes each key, for the CLI.
@@ -52,6 +56,7 @@ var Help = map[string]string{
 	DeadlineDays: "days before the service of the deadline (freeze and summary)",
 	DeadlineAt:   "time of day (HH:MM, Eastern) of the deadline",
 	Paused:       "true holds every outgoing message in the outbox",
+	AuditMonths:  "months the audit log is kept (1 to 120)",
 }
 
 var (
@@ -91,7 +96,8 @@ type Schedule struct {
 // Settings is every setting, typed.
 type Settings struct {
 	Schedule
-	Paused bool
+	Paused      bool
+	AuditMonths int
 }
 
 // Due is when one service's jobs fall.
@@ -178,6 +184,11 @@ func parse(m map[string]string) (Settings, error) {
 	default:
 		return s, fmt.Errorf("%w: %s = %q: want true or false", ErrInvalid, Paused, m[Paused])
 	}
+	n, e := strconv.Atoi(m[AuditMonths])
+	if e != nil || n < 1 || n > 120 {
+		return s, fmt.Errorf("%w: %s = %q: want whole months, 1 to 120", ErrInvalid, AuditMonths, m[AuditMonths])
+	}
+	s.AuditMonths = n
 
 	// Compare the actual moments, for a sample date, so a same-day
 	// publish and reminder are ordered by time of day.
@@ -250,8 +261,24 @@ func List(ctx context.Context, q Querier) ([]Entry, error) {
 
 // Set changes one setting. The new value is checked against the others,
 // and nothing is stored if the result doesn't make sense. by is the
-// actor making the change.
+// actor making the change, which is recorded in the audit log (ACC-8)
+// in the same transaction. Setting a value it already has does nothing.
 func Set(ctx context.Context, q Querier, key, value, by string) error {
+	if d, ok := q.(*sql.DB); ok {
+		tx, err := d.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if err := set(ctx, tx, key, value, by); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	return set(ctx, q, key, value, by)
+}
+
+func set(ctx context.Context, q Querier, key, value, by string) error {
 	if _, ok := defaults[key]; !ok {
 		return fmt.Errorf("%w: %q", ErrUnknownKey, key)
 	}
@@ -259,15 +286,22 @@ func Set(ctx context.Context, q Querier, key, value, by string) error {
 	if err != nil {
 		return err
 	}
+	old := m[key]
 	m[key] = value
 	if _, err := parse(m); err != nil {
 		return err
 	}
-	_, err = q.ExecContext(ctx, `
+	if old == value {
+		return nil
+	}
+	if _, err = q.ExecContext(ctx, `
 		INSERT INTO settings (key, value, updated_by) VALUES (?, ?, ?)
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by,
-		    updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, key, value, by)
-	return err
+		    updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, key, value, by); err != nil {
+		return err
+	}
+	return audit.Record(ctx, q, audit.Entry{Actor: by, Kind: audit.Setting, Subject: key, Action: "set",
+		Detail: audit.Diff(audit.Field{Name: key, Old: old, New: value})})
 }
 
 // SetPaused turns the pause switch on or off (NFR-9).

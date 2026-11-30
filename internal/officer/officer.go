@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+
+	"github.com/sfdeloach/lineup/internal/check"
 )
 
 // Office is an officer's office.
@@ -33,34 +35,65 @@ type Officer struct {
 // ErrNotFound is returned when no officer matches.
 var ErrNotFound = errors.New("officer not found")
 
-// Validate checks an officer's fields before they are stored.
-func (o Officer) Validate() error {
+// Check returns what's wrong with an officer's fields, by field name
+// (name, office, team, email, mobile); it is empty when all is well.
+// Mobile must already be in E.164 form (see NormalizeMobile).
+func (o Officer) Check() check.Problems {
+	p := check.Problems{}
 	if strings.TrimSpace(o.Name) == "" {
-		return errors.New("name is required")
+		p.Add("name", "Enter his name.")
 	}
 	switch o.Office {
 	case TE, RE:
 		if o.Team != "" {
-			return fmt.Errorf("%s: only deacons have a team", o.Name)
+			p.Add("team", "Only deacons have a team.")
 		}
 	case Deacon:
 		if o.Team != "A" && o.Team != "B" {
-			return fmt.Errorf("%s: deacon team must be A or B", o.Name)
+			p.Add("team", "Choose Team A or Team B.")
 		}
 	default:
-		return fmt.Errorf("%s: office must be TE, RE or DEACON", o.Name)
+		p.Add("office", "Choose TE, RE or deacon.")
 	}
-	a, err := mail.ParseAddress(o.Email)
-	if err != nil || a.Address != o.Email || a.Name != "" {
-		return fmt.Errorf("%s: invalid email address", o.Name)
+	if !ValidEmail(o.Email) {
+		p.Add("email", "Enter an email address, such as name@example.org.")
 	}
 	if o.Mobile != "" {
 		if m, err := NormalizeMobile(o.Mobile); err != nil || m != o.Mobile {
-			return fmt.Errorf("%s: mobile must be in E.164 form, e.g. +14075550100", o.Name)
+			p.Add("mobile", "Enter a 10-digit number, such as (407) 555-0100, or leave it blank.")
 		}
+	}
+	return p
+}
+
+// Validate checks an officer's fields before they are stored. The error
+// is a *check.Error naming each problem.
+func (o Officer) Validate() error {
+	if err := o.Check().Err(); err != nil {
+		return fmt.Errorf("%s: %w", o.Name, err)
 	}
 	return nil
 }
+
+// ValidEmail reports whether s is a bare email address.
+func ValidEmail(s string) bool {
+	a, err := mail.ParseAddress(s)
+	return err == nil && a.Address == s && a.Name == ""
+}
+
+// EmailTaken reports whether err is the database refusing an email
+// address someone else already uses, officer or staff (OFF-1).
+func EmailTaken(err error) bool {
+	if err == nil {
+		return false
+	}
+	m := err.Error()
+	return strings.Contains(m, "email: already used") || strings.Contains(m, "UNIQUE constraint failed: officers.email") ||
+		strings.Contains(m, "UNIQUE constraint failed: staff.email")
+}
+
+// errEmailTaken is the field problem for an email address already in use.
+var errEmailTaken = check.Field("email", "Someone else already uses this email address.")
 
 // ErrBadMobile is returned for a mobile number that can't be read.
 var ErrBadMobile = errors.New("mobile: want a 10-digit North American number")
@@ -109,19 +142,30 @@ type Querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// tidy trims the fields and puts the mobile number in E.164 form.
+func tidy(o Officer) (Officer, error) {
+	o.Name = strings.TrimSpace(o.Name)
+	o.Email = strings.TrimSpace(o.Email)
+	if m, err := NormalizeMobile(o.Mobile); err == nil {
+		o.Mobile = m
+	} // else Check reports it, along with any other problem
+	return o, o.Validate()
+}
+
 // Create validates and stores a new officer, returning it with its ID.
+// Validation errors and an email address already in use are
+// *check.Error.
 func Create(ctx context.Context, q Querier, o Officer) (Officer, error) {
-	m, err := NormalizeMobile(o.Mobile)
+	o, err := tidy(o)
 	if err != nil {
-		return o, fmt.Errorf("%s: %w", o.Name, err)
-	}
-	o.Mobile = m
-	if err := o.Validate(); err != nil {
 		return o, err
 	}
 	res, err := q.ExecContext(ctx,
 		`INSERT INTO officers (name, office, team, active, email, mobile) VALUES (?, ?, ?, ?, ?, ?)`,
 		o.Name, string(o.Office), nullable(o.Team), o.Active, o.Email, nullable(o.Mobile))
+	if EmailTaken(err) {
+		return o, fmt.Errorf("create officer %s: %w", o.Name, errEmailTaken)
+	}
 	if err != nil {
 		return o, fmt.Errorf("create officer %s: %w", o.Name, err)
 	}
@@ -129,8 +173,31 @@ func Create(ctx context.Context, q Querier, o Officer) (Officer, error) {
 	return o, err
 }
 
-// SetActive activates or deactivates an officer. The full deactivation
-// flow (OFF-3) is not built yet.
+// Update stores an officer's name, office, team, email and mobile,
+// validated as for Create, and returns the record as stored. His active
+// flag is changed only by SetActive (see OFF-3).
+func Update(ctx context.Context, q Querier, o Officer) (Officer, error) {
+	o, err := tidy(o)
+	if err != nil {
+		return o, err
+	}
+	res, err := q.ExecContext(ctx,
+		`UPDATE officers SET name = ?, office = ?, team = ?, email = ?, mobile = ? WHERE id = ?`,
+		o.Name, string(o.Office), nullable(o.Team), o.Email, nullable(o.Mobile), o.ID)
+	if EmailTaken(err) {
+		return o, fmt.Errorf("update officer %s: %w", o.Name, errEmailTaken)
+	}
+	if err != nil {
+		return o, fmt.Errorf("update officer %s: %w", o.Name, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return o, ErrNotFound
+	}
+	return Get(ctx, q, o.ID)
+}
+
+// SetActive activates or deactivates an officer's record. Deactivating
+// him properly (OFF-3) is flow.DeactivateOfficer, which calls this.
 func SetActive(ctx context.Context, q Querier, id int64, active bool) error {
 	res, err := q.ExecContext(ctx, `UPDATE officers SET active = ? WHERE id = ?`, active, id)
 	if err != nil {

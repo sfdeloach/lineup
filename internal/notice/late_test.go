@@ -3,6 +3,7 @@ package notice_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/sfdeloach/lineup/internal/notice"
@@ -46,4 +47,32 @@ func TestLateReleaseNotice(t *testing.T) {
 	if _, err := f.render(t, it, starts); !errors.Is(err, outbox.ErrSkip) {
 		t.Errorf("after the start: err = %v, want ErrSkip", err)
 	}
+}
+
+// OFF-3, CRC-7: a position opened after the deadline by deactivating its
+// holder is reported as that, not as a release.
+func TestDeactivatedLateNotice(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	f.publish(t)
+	w7 := f.at(t, 0, "W7")
+	baker := w7.OfficerID
+	if _, err := f.d.Exec(`UPDATE assignments SET state = 'open', officer_id = NULL WHERE id = ?`, w7.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := notice.EnqueueDeactivatedLate(ctx, f.d, w7.ID, baker, now); err != nil || n != 2 {
+		t.Fatalf("queued %d, %v; want 2", n, err)
+	}
+	its, _ := outbox.List(ctx, f.d)
+	m, err := f.render(t, its[len(its)-1], deadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{m.Text, m.HTML} {
+		if !strings.Contains(body, "is no longer serving, so his position is open after the deadline") ||
+			strings.Contains(body, "has released his position") {
+			t.Errorf("wording:\n%s", body)
+		}
+	}
+	noContacts(t, m)
 }

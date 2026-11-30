@@ -1,0 +1,32 @@
+{{define "content"}}
+<h1>Day-of leads</h1>
+{{template "status" .}}
+<p>The day-of lead is the officer men are asked to phone if they release after the deadline. One man leads by default; any service can have its own.</p>
+
+<h2>Default lead</h2>
+<p>Now: <strong>{{if .Default.Name}}{{.Default.Name}}{{else}}none set{{end}}</strong></p>
+{{with .Default.Warning}}<p class="banner warn">{{.}}</p>{{end}}
+<form method="post" action="/admin/leads/default" class="inline" novalidate>
+  {{template "csrf" .}}
+  {{template "select" (field nil "officer" "Default day-of lead" "" | key "default-lead" | choices (prepend "" "Choose an officer" .Officers) | value .DefaultValue)}}
+  <button type="submit" class="button confirm">Save default</button>
+</form>
+
+<h2>Upcoming services</h2>
+{{if .Services}}
+<ul class="services">
+{{range .Services}}
+  <li>
+    <h3>{{when .Service}} · {{service_name .Service}}</h3>
+    <p>Lead: <strong>{{if .Lead.Name}}{{.Lead.Name}}{{else}}none{{end}}</strong>{{if and .Lead.Name (eq .Own 0)}} (the default){{end}}</p>
+    {{with .Lead.Warning}}<p class="banner warn">{{.}}</p>{{end}}
+    <form method="post" action="/admin/leads/{{.Service.ID}}" class="inline" novalidate>
+      {{template "csrf" $}}
+      {{template "select" (field nil "officer" "Lead for this service" "" | key (printf "lead-%d" .Service.ID) | choices .Choices | value .OwnValue)}}
+      <button type="submit" class="button confirm">Save</button>
+    </form>
+  </li>
+{{end}}
+</ul>
+{{else}}<p>No upcoming services.</p>{{end}}
+{{end}}

@@ -10,8 +10,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/mail"
 	"strings"
+
+	"github.com/sfdeloach/lineup/internal/check"
+	"github.com/sfdeloach/lineup/internal/officer"
 )
 
 // Staff is one staff member.
@@ -25,16 +27,33 @@ type Staff struct {
 // ErrNotFound is returned when no staff member matches.
 var ErrNotFound = errors.New("staff member not found")
 
-// Validate checks a staff member's fields before they are stored.
-func (s Staff) Validate() error {
+// Check returns what's wrong with a staff member's fields, by field
+// name (name, email); it is empty when all is well.
+func (s Staff) Check() check.Problems {
+	p := check.Problems{}
 	if strings.TrimSpace(s.Name) == "" {
-		return errors.New("name is required")
+		p.Add("name", "Enter a name.")
 	}
-	a, err := mail.ParseAddress(s.Email)
-	if err != nil || a.Address != s.Email || a.Name != "" {
-		return fmt.Errorf("%s: invalid email address", s.Name)
+	if !officer.ValidEmail(s.Email) {
+		p.Add("email", "Enter an email address, such as name@example.org.")
+	}
+	return p
+}
+
+// Validate checks a staff member's fields before they are stored. The
+// error is a *check.Error naming each problem.
+func (s Staff) Validate() error {
+	if err := s.Check().Err(); err != nil {
+		return fmt.Errorf("%s: %w", s.Name, err)
 	}
 	return nil
+}
+
+var errEmailTaken = check.Field("email", "Someone else already uses this email address.")
+
+func tidy(s Staff) (Staff, error) {
+	s.Name, s.Email = strings.TrimSpace(s.Name), strings.TrimSpace(s.Email)
+	return s, s.Validate()
 }
 
 // Querier is satisfied by *sql.DB and *sql.Tx.
@@ -45,18 +64,43 @@ type Querier interface {
 }
 
 // Create validates and stores a new staff member, returning it with its
-// ID. The database refuses an email address an officer already uses.
+// ID. An email address someone else uses, officer or staff, is refused
+// with a *check.Error, as are invalid fields.
 func Create(ctx context.Context, q Querier, s Staff) (Staff, error) {
-	if err := s.Validate(); err != nil {
+	s, err := tidy(s)
+	if err != nil {
 		return s, err
 	}
 	res, err := q.ExecContext(ctx,
 		`INSERT INTO staff (name, active, email) VALUES (?, ?, ?)`, s.Name, s.Active, s.Email)
+	if officer.EmailTaken(err) {
+		return s, fmt.Errorf("create staff %s: %w", s.Name, errEmailTaken)
+	}
 	if err != nil {
 		return s, fmt.Errorf("create staff %s: %w", s.Name, err)
 	}
 	s.ID, err = res.LastInsertId()
 	return s, err
+}
+
+// Update stores a staff member's name and email, validated as for
+// Create, and returns the record as stored.
+func Update(ctx context.Context, q Querier, s Staff) (Staff, error) {
+	s, err := tidy(s)
+	if err != nil {
+		return s, err
+	}
+	res, err := q.ExecContext(ctx, `UPDATE staff SET name = ?, email = ? WHERE id = ?`, s.Name, s.Email, s.ID)
+	if officer.EmailTaken(err) {
+		return s, fmt.Errorf("update staff %s: %w", s.Name, errEmailTaken)
+	}
+	if err != nil {
+		return s, fmt.Errorf("update staff %s: %w", s.Name, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return s, ErrNotFound
+	}
+	return Get(ctx, q, s.ID)
 }
 
 // SetActive activates or deactivates a staff member. The database

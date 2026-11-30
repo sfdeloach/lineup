@@ -1,0 +1,24 @@
+{{define "content"}}
+<h1>Staff</h1>
+{{template "status" .}}
+<p>People who use Lineup but aren't officers, such as the pastoral assistants. They can never serve or stand by.</p>
+<p class="actions"><a class="button-link" href="/admin/staff/new">Add a staff member</a></p>
+{{if .Staff}}
+<table class="stack">
+  <caption>{{len .Staff}} staff</caption>
+  <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Roles</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {{range .Staff}}
+    <tr>
+      <th scope="row" data-label="Name"><a href="/admin/staff/{{.ID}}">{{.Name}}</a></th>
+      <td data-label="Email">{{.Email}}</td>
+      <td data-label="Roles">{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{if eq $r "admin"}}Administrator{{else if eq $r "viewer"}}Viewer{{end}}{{else}}—{{end}}</td>
+      <td data-label="Status">{{if .Active}}Active{{else}}<strong>Inactive</strong>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<p>No staff yet.</p>
+{{end}}
+{{end}}

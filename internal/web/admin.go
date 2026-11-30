@@ -1,0 +1,371 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"html/template"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/sfdeloach/lineup/internal/access"
+	"github.com/sfdeloach/lineup/internal/admin"
+	"github.com/sfdeloach/lineup/internal/check"
+	"github.com/sfdeloach/lineup/internal/lineup"
+)
+
+// The admin screens follow the conventions in docs/ADMIN-UI.md:
+//
+//   - GET shows a page and never changes anything (ACC-5).
+//   - POST parses the form, has the admin package validate and make the
+//     change with its audit entry, then redirects (303) to a page that
+//     says what was done (?done=key). A refused form is shown again with
+//     status 422, the values kept, and each problem by its field.
+//   - Every admin route goes through adminOnly: local requests only, a
+//     cross-origin check on POSTs, and the actor put in the context.
+//     Stage 7 replaces the first and last with sign-in and a session.
+
+// adminPages are the admin templates: each page with the layout and the
+// shared admin parts (nav, form fields, error summary).
+var adminPages = func() map[string]*template.Template {
+	m := map[string]*template.Template{}
+	for _, name := range []string{"admin", "officers", "officer", "deactivate", "staff-list", "staff", "roles", "leads", "audit"} {
+		m[name] = template.Must(template.New("").Funcs(adminFuncs).ParseFS(templateFS,
+			"templates/layout.html", "templates/admin-parts.html", "templates/"+name+".html"))
+	}
+	return m
+}()
+
+// adminRoute registers an admin handler behind adminOnly.
+func (s *Server) adminRoute(mux *http.ServeMux, pattern string, h http.HandlerFunc) {
+	mux.Handle(pattern, adminOnly(h))
+}
+
+// adminOnly guards every admin route until sign-in (Stage 7):
+//   - localOnly: from this machine, addressed to this machine;
+//   - http.CrossOriginProtection: a POST from another site open in the
+//     same browser is refused (the CSRF guard until Stage 7 adds tokens);
+//   - the actor for the audit log (ACC-8) goes in the request context.
+func adminOnly(h http.Handler) http.Handler {
+	cop := http.NewCrossOriginProtection()
+	return localOnly(cop.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, admin.Actor{By: admin.UI})))
+	})))
+}
+
+type actorKey struct{}
+
+// actor is who is making a change from the admin screens.
+func actor(r *http.Request) admin.Actor {
+	if a, ok := r.Context().Value(actorKey{}).(admin.Actor); ok {
+		return a
+	}
+	return admin.Actor{By: admin.UI}
+}
+
+// loopbackHost reports whether a Host header names this machine. A page
+// on another site can point its own name at 127.0.0.1 (DNS rebinding);
+// its requests then carry that name, and are refused.
+func loopbackHost(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// Page is what every admin page has.
+type Page struct {
+	Title   string
+	Section string // the nav entry to mark current
+	Done    string // what the last change did, from ?done=
+	Problem string // why the last change was refused, for the banner
+	Form    *Form  // the page's form, if it has one with problems
+}
+
+// HasProblems reports whether the page shows a refused form.
+func (p Page) HasProblems() bool {
+	return p.Problem != "" || (p.Form != nil && len(p.Form.Problems) > 0)
+}
+
+// done messages, by key: fixed text, so nothing a person typed travels
+// in a URL.
+var done = map[string]string{
+	"officer-added":       "Officer added.",
+	"officer-saved":       "Changes saved.",
+	"officer-deactivated": "Officer deactivated. The administrator alert lists what was done.",
+	"officer-reactivated": "Officer reactivated. He holds no positions until he is placed again.",
+	"staff-added":         "Staff member added.",
+	"staff-saved":         "Changes saved.",
+	"staff-deactivated":   "Staff member deactivated. They no longer hold any role.",
+	"staff-reactivated":   "Staff member reactivated.",
+	"granted":             "Role granted.",
+	"revoked":             "Role revoked.",
+	"lead-saved":          "Day-of lead saved.",
+}
+
+func (s *Server) page(r *http.Request, title, section string) Page {
+	return Page{Title: title, Section: section, Done: done[r.URL.Query().Get("done")]}
+}
+
+// pager is a pointer to an admin page's data, which embeds Page.
+type pager interface{ page() *Page }
+
+func (p *Page) page() *Page { return p }
+
+// renderAdmin writes an admin page. A page showing problems gets
+// "Error: " in its title, so a screen reader hears it first.
+func (s *Server) renderAdmin(w http.ResponseWriter, status int, name string, data pager) {
+	p := data.page()
+	if p.HasProblems() && !strings.HasPrefix(p.Title, "Error: ") {
+		p.Title = "Error: " + p.Title
+	}
+	var b bytes.Buffer
+	if err := adminPages[name].ExecuteTemplate(&b, "layout", data); err != nil {
+		s.log().Error("render", "page", name, "err", err)
+		http.Error(w, "Something went wrong.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	w.Write(b.Bytes())
+}
+
+// redirect answers a successful POST (303 See Other), so reloading the
+// page that follows doesn't repeat the change.
+func redirect(w http.ResponseWriter, r *http.Request, path, doneKey string) {
+	if doneKey != "" {
+		path += "?done=" + doneKey
+	}
+	http.Redirect(w, r, path, http.StatusSeeOther)
+}
+
+// maxForm bounds a form's size.
+const maxForm = 64 << 10
+
+// Form is a submitted (or prefilled) form: its values and, once refused,
+// its problems by field, listed in the page's field order.
+type Form struct {
+	Values   map[string]string
+	Problems check.Problems
+	Order    []string // field names in page order, for the error summary
+}
+
+func newForm(order ...string) *Form {
+	return &Form{Values: map[string]string{}, Problems: check.Problems{}, Order: order}
+}
+
+// parseForm reads a POSTed form's fields.
+func parseForm(w http.ResponseWriter, r *http.Request, order ...string) (*Form, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+	if err := r.ParseForm(); err != nil {
+		return nil, err
+	}
+	f := newForm(order...)
+	for _, k := range order {
+		f.Values[k] = strings.TrimSpace(r.PostForm.Get(k))
+	}
+	return f, nil
+}
+
+// Get is a field's value.
+func (f *Form) Get(name string) string { return f.Values[name] }
+
+// Refuse takes the problems from an error, reporting whether it held any.
+func (f *Form) Refuse(err error) bool {
+	ce, ok := asCheck(err)
+	if !ok {
+		return false
+	}
+	for k, v := range ce.Problems {
+		f.Problems.Add(k, v)
+	}
+	return true
+}
+
+// Problem is one entry in the error summary.
+type Problem struct{ Field, Msg string }
+
+// List is the problems in page order.
+func (f *Form) List() []Problem {
+	var out []Problem
+	seen := map[string]bool{}
+	for _, k := range f.Order {
+		if msg, ok := f.Problems[k]; ok {
+			out = append(out, Problem{k, msg})
+			seen[k] = true
+		}
+	}
+	for k, msg := range f.Problems {
+		if !seen[k] {
+			out = append(out, Problem{k, msg})
+		}
+	}
+	return out
+}
+
+// pathID reads a numeric path value, such as {id}.
+func pathID(r *http.Request, name string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	return id, err == nil && id > 0
+}
+
+func (s *Server) notFound(w http.ResponseWriter, what string) {
+	s.renderAdmin(w, http.StatusNotFound, "admin", &adminData{Page: Page{Title: "Not found"}, Missing: what})
+}
+
+// Field is one form control, for the "input", "radios" and "select"
+// templates in admin-parts.html (NFR-2: a visible label, its hint and
+// error tied to it with aria-describedby).
+type Field struct {
+	Name, Label, Type, Value, Error, Hint, Autocomplete string
+	Key                                                 string // the id, when not the name
+	Required                                            bool
+	Options                                             []Option
+}
+
+// Option is one choice in a radio group or select.
+type Option struct{ Value, Label string }
+
+// ID is the control's id, which the error summary links to.
+func (f Field) ID() string {
+	if f.Key != "" {
+		return "f-" + f.Key
+	}
+	return "f-" + f.Name
+}
+
+// Describe is the aria-describedby list: its hint and error.
+func (f Field) Describe() string {
+	var ids []string
+	if f.Hint != "" {
+		ids = append(ids, f.ID()+"-hint")
+	}
+	if f.Error != "" {
+		ids = append(ids, f.ID()+"-error")
+	}
+	return strings.Join(ids, " ")
+}
+
+var adminFuncs = template.FuncMap{
+	// field builds a Field from the page's form: field .Form "name" "Label" "text".
+	"field": func(f *Form, name, label, typ string) Field {
+		fd := Field{Name: name, Label: label, Type: typ}
+		if f != nil {
+			fd.Value, fd.Error = f.Values[name], f.Problems[name]
+		}
+		return fd
+	},
+	"required": func(f Field) Field { f.Required = true; return f },
+	"hint":     func(h string, f Field) Field { f.Hint = h; return f },
+	"auto":     func(a string, f Field) Field { f.Autocomplete = a; return f },
+	// options adds choices as value, label pairs; the field comes last,
+	// as a pipeline passes it: field ... | options "A" "Team A".
+	"options": func(args ...any) (Field, error) {
+		if len(args)%2 != 1 {
+			return Field{}, errors.New("options: want value, label pairs, then the field")
+		}
+		f, ok := args[len(args)-1].(Field)
+		if !ok {
+			return f, errors.New("options: last argument must be a Field")
+		}
+		for i := 0; i+1 < len(args)-1; i += 2 {
+			v, _ := args[i].(string)
+			l, _ := args[i+1].(string)
+			f.Options = append(f.Options, Option{v, l})
+		}
+		return f, nil
+	},
+	"choices": func(os []Option, f Field) Field { f.Options = append(f.Options, os...); return f },
+	// key gives a control its own id, for a page with several forms
+	// that use the same field name.
+	"key": func(k string, f Field) Field { f.Key = k; return f },
+	"navItem": func(current, section, href, label string) navItem {
+		return navItem{href, label, current == section}
+	},
+	"value": func(v string, f Field) Field { f.Value = v; return f },
+	"prepend": func(v, label string, os []Option) []Option {
+		return append([]Option{{v, label}}, os...)
+	},
+	"grantList": func(rows []access.GrantRow, role string) grantList { return grantList{rows, role} },
+	"phone":     displayMobile,
+	"tel":       func(m string) template.URL { return template.URL("tel:" + m) },
+	"when": func(s lineup.Service) string {
+		t, err := s.StartsAt()
+		if err != nil {
+			return s.Date
+		}
+		return t.Format("Mon Jan 2, 2006, 3:04 pm")
+	},
+	"service_name": func(s lineup.Service) string {
+		if s.Format == "evening" {
+			return "Evening service"
+		}
+		return fmt.Sprintf("Morning, service %d", s.ServiceNo)
+	},
+}
+
+// displayMobile shows an E.164 number for reading: "(407) 555-0101".
+func displayMobile(m string) string {
+	if len(m) == 12 && strings.HasPrefix(m, "+1") {
+		return "(" + m[2:5] + ") " + m[5:8] + "-" + m[8:]
+	}
+	return m
+}
+
+func asCheck(err error) (*check.Error, bool) {
+	var ce *check.Error
+	ok := errors.As(err, &ce)
+	return ce, ok
+}
+
+// adminRoutes registers every admin screen, all behind adminOnly.
+func (s *Server) adminRoutes(mux *http.ServeMux) {
+	r := func(pattern string, h http.HandlerFunc) { s.adminRoute(mux, pattern, h) }
+	r("GET /admin", s.admin)
+
+	r("GET /admin/officers", s.officerList)
+	r("GET /admin/officers.csv", s.officerCSV)
+	r("GET /admin/officers/new", s.officerNew)
+	r("POST /admin/officers", s.officerCreate)
+	r("GET /admin/officers/{id}", s.officerEdit)
+	r("POST /admin/officers/{id}", s.officerUpdate)
+	r("GET /admin/officers/{id}/deactivate", s.officerDeactivatePage)
+	r("POST /admin/officers/{id}/deactivate", s.officerDeactivate)
+	r("POST /admin/officers/{id}/reactivate", s.officerReactivate)
+
+	r("GET /admin/staff", s.staffList)
+	r("GET /admin/staff/new", s.staffNew)
+	r("POST /admin/staff", s.staffCreate)
+	r("GET /admin/staff/{id}", s.staffEdit)
+	r("POST /admin/staff/{id}", s.staffUpdate)
+	r("POST /admin/staff/{id}/deactivate", s.staffSetActive(false))
+	r("POST /admin/staff/{id}/reactivate", s.staffSetActive(true))
+
+	r("GET /admin/roles", s.roles)
+	r("POST /admin/roles", s.roleGrant)
+	r("POST /admin/roles/revoke", s.roleRevoke)
+
+	r("GET /admin/leads", s.leads)
+	r("POST /admin/leads/default", s.leadDefault)
+	r("POST /admin/leads/{service}", s.leadService)
+
+	r("GET /admin/audit", s.auditLog)
+}
+
+type navItem struct {
+	Href, Label string
+	Current     bool
+}
+
+type grantList struct {
+	Rows []access.GrantRow
+	Role string
+}

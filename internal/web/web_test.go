@@ -75,6 +75,9 @@ func (f fx) do(t *testing.T, method, path, remote string) (int, http.Header, str
 	if remote != "" {
 		r.RemoteAddr = remote
 	}
+	if strings.HasPrefix(path, "/admin") {
+		r.Host = "127.0.0.1:8080" // the admin screens answer only to this machine's name
+	}
 	w := httptest.NewRecorder()
 	f.h.ServeHTTP(w, r)
 	return w.Code, w.Header(), w.Body.String()

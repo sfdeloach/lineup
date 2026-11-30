@@ -123,7 +123,7 @@ func Apply(ctx context.Context, d *sql.DB, s string, now time.Time) (View, error
 		return View{Token: tok}, err
 	}
 	if !o.Active {
-		// Deactivation revokes tokens (OFF-3, not built yet); refuse anyway.
+		// Deactivation revokes his links (OFF-3); refuse any left anyway.
 		return View{Token: tok, Err: token.ErrRevoked}, token.ErrRevoked
 	}
 

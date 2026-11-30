@@ -1,0 +1,42 @@
+{{define "content"}}
+<h1>Roles</h1>
+{{template "status" .}}
+<p>Every officer can serve and sees the lineup. Administrators can change anything; viewers (staff only) see the lineup and receive it when it's published and when it's final. There must always be at least one active administrator.</p>
+
+<h2>Administrators</h2>
+{{template "grants" (grantList .Admins "admin")}}
+<form method="post" action="/admin/roles" class="inline" novalidate>
+  {{template "csrf" .}}
+  <input type="hidden" name="role" value="admin">
+  {{template "select" (field nil "person" "Make an administrator" "" | key "admin-person" | choices .CanAdmin)}}
+  <button type="submit" class="button confirm">Make administrator</button>
+</form>
+
+<h2>Viewers</h2>
+{{template "grants" (grantList .Viewers "viewer")}}
+<form method="post" action="/admin/roles" class="inline" novalidate>
+  {{template "csrf" .}}
+  <input type="hidden" name="role" value="viewer">
+  {{template "select" (field nil "person" "Make a viewer" "" | key "viewer-person" | hint "Staff only. Add them on the Staff page first." | choices .CanView)}}
+  <button type="submit" class="button confirm">Make viewer</button>
+</form>
+{{end}}
+
+{{define "grants"}}
+{{if .Rows}}
+<ul class="grants">
+{{range .Rows}}
+  <li>
+    <span class="who"><a href="{{if eq .Holder.Ref.Kind "officer"}}/admin/officers/{{else}}/admin/staff/{{end}}{{.Holder.Ref.ID}}">{{.Holder.Name}}</a>
+      <span class="meta">{{if eq .Holder.Ref.Kind "officer"}}officer{{else}}staff{{end}}{{if not .Holder.Active}} · inactive, so the role gives no access{{end}}</span></span>
+    <form method="post" action="/admin/roles/revoke">
+      {{template "csrf" .}}
+      <input type="hidden" name="role" value="{{$.Role}}">
+      <input type="hidden" name="person" value="{{.Holder.Ref}}">
+      <button type="submit" class="button small release">Remove<span class="visually-hidden"> {{.Holder.Name}} as {{$.Role}}</span></button>
+    </form>
+  </li>
+{{end}}
+</ul>
+{{else}}<p class="meta">Nobody.</p>{{end}}
+{{end}}

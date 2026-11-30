@@ -9,12 +9,15 @@ import (
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/access"
+	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/scheduler"
+	"github.com/sfdeloach/lineup/internal/settings"
 )
 
 // tickAt runs the real jobs once, as of t.
@@ -198,5 +201,33 @@ func TestScheduledDeadlineWithCancelledService(t *testing.T) {
 	}
 	if f.service(t, 1).Frozen() {
 		t.Error("a cancelled service froze")
+	}
+}
+
+// ACC-8: each sweep deletes audit entries older than audit_months.
+func TestSweepPrunesAudit(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	now := time.Now() // settings.Set logs its change at the real time
+	for _, at := range []time.Time{now.AddDate(0, -7, 0), now.AddDate(0, -5, 0)} {
+		if err := audit.Record(ctx, d, audit.Entry{At: at, Actor: "cli", Kind: audit.Setting, Subject: "k", Action: "set"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := flow.Sweep(d)(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	if es, _ := audit.List(ctx, d, 10); len(es) != 2 {
+		t.Fatalf("12 months: %d entries left, want 2", len(es))
+	}
+	if err := settings.Set(ctx, d, settings.AuditMonths, "6", "cli"); err != nil {
+		t.Fatal(err)
+	}
+	if err := flow.Sweep(d)(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	es, _ := audit.List(ctx, d, 10)
+	if len(es) != 2 || es[0].Subject != settings.AuditMonths { // the 5-month one and the change itself
+		t.Errorf("6 months: entries %+v", es)
 	}
 }

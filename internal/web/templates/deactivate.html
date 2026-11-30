@@ -1,0 +1,25 @@
+{{define "content"}}
+<p class="back"><a href="/admin/officers/{{.D.Officer.ID}}">Back to {{.D.Officer.Name}}</a></p>
+<h1>Deactivate {{.D.Officer.Name}}?</h1>
+{{template "status" .}}
+<p>Nothing has changed yet. Deactivating him will:</p>
+<ul class="effects">
+  {{if .D.Released}}
+  <li>open his {{len .D.Released}} upcoming {{if eq (len .D.Released) 1}}position{{else}}positions{{end}}:
+    <ul>{{range .D.Released}}<li>{{when .Service}}, {{service_name .Service}}, {{.Position}}: {{$.HowText .How}}</li>{{end}}</ul>
+  </li>
+  {{else}}<li>open no positions: he holds none in upcoming services;</li>{{end}}
+  {{if .D.Standby}}<li>take him off standby for {{len .D.Standby}} {{if eq (len .D.Standby) 1}}service{{else}}services{{end}};</li>{{end}}
+  {{if .D.Default}}<li>leave no default day-of lead: choose a new one on the <a href="/admin/leads">Day-of leads</a> page;</li>{{end}}
+  {{if .D.LeadOf}}<li>return {{len .D.LeadOf}} {{if eq (len .D.LeadOf) 1}}service he leads{{else}}services he leads{{end}} to the default day-of lead;</li>{{end}}
+  <li>switch off every link he has been emailed, and send him nothing more;</li>
+  <li>add an alert listing what was done.</li>
+</ul>
+{{if .D.Roster}}<p>He stays on the base rosters ({{range $i, $r := .D.Roster}}{{if $i}}; {{end}}{{$r}}{{end}}) but is skipped when lineups are generated, so those positions start open.</p>{{end}}
+<p>Past services are not changed. Reactivating him later doesn't put any of this back.</p>
+<form method="post" action="/admin/officers/{{.D.Officer.ID}}/deactivate">
+  {{template "csrf" .}}
+  <button type="submit" class="button release">Yes, deactivate {{.D.Officer.Name}}</button>
+</form>
+<p><a href="/admin/officers/{{.D.Officer.ID}}">No, keep him active</a></p>
+{{end}}

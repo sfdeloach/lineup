@@ -9,8 +9,9 @@
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<header class="site"><span class="brand">Lineup</span> <span class="sub">Communion serving</span></header>
-<main>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site"><span class="brand">Lineup</span> <span class="sub">Communion serving</span>{{block "nav" .}}{{end}}</header>
+<main id="main" tabindex="-1">
 {{template "content" .}}
 </main>
 </body>

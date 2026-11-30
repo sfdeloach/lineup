@@ -1,6 +1,11 @@
 {{define "content"}}
+{{if .Missing}}
+<h1>Not found</h1>
+<p>There is no such {{.Missing}}. It may have been typed wrongly in the address.</p>
+<p><a href="/admin">Back to the lineups</a></p>
+{{else}}
 <h1>{{.Title}}</h1>
-<p class="note">Development view: no sign-in, local access only.</p>
+{{template "status" .}}
 
 {{if .Paused}}
 <p class="banner warn" role="status"><strong>Messages are paused.</strong>
@@ -60,5 +65,6 @@
 </section>
 {{else}}
 <p>No upcoming services. Run <code>lineup generate YYYY-MM-DD</code>.</p>
+{{end}}
 {{end}}
 {{end}}

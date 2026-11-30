@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/sfdeloach/lineup/internal/access"
@@ -248,5 +249,23 @@ func TestPermissionMatrix(t *testing.T) {
 				t.Errorf("%s may %s = %v, want %v", w.name, action, got, row[i])
 			}
 		}
+	}
+}
+
+// ACC-3: Grants lists every grant, inactive holders included.
+func TestGrants(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.Seeded(t)
+	gs, err := access.Grants(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, g := range gs {
+		got = append(got, string(g.Role)+" "+g.Holder.Name)
+	}
+	want := "admin Admin Avery, viewer Assistant Ford, viewer Assistant Reyes"
+	if strings.Join(got, ", ") != want {
+		t.Errorf("Grants = %v, want %s", got, want)
 	}
 }

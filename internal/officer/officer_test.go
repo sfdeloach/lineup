@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/sfdeloach/lineup/internal/check"
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/officer"
 )
@@ -128,5 +129,57 @@ func TestMobileStored(t *testing.T) {
 		if _, err := d.ExecContext(ctx, `UPDATE officers SET mobile = ? WHERE id = ?`, m, o.ID); err == nil {
 			t.Errorf("database accepted mobile %q", m)
 		}
+	}
+}
+
+// OFF-1: Update stores the edited fields, normalizes the mobile, and
+// reports problems by field, including an email already in use.
+func TestUpdate(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	a, err := officer.Create(ctx, d, officer.Officer{Name: "Deacon Baker", Office: officer.Deacon, Team: "A",
+		Active: true, Email: "deacon.baker@example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := officer.Create(ctx, d, officer.Officer{Name: "Elder Able", Office: officer.RE, Active: true,
+		Email: "elder.able@example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Name, a.Team, a.Mobile = "  Deacon Barker ", "B", "(407) 555-0123"
+	got, err := officer.Update(ctx, d, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Deacon Barker" || got.Team != "B" || got.Mobile != "+14075550123" || !got.Active {
+		t.Errorf("after Update: %+v", got)
+	}
+
+	fields := func(err error) check.Problems {
+		var ce *check.Error
+		if !errors.As(err, &ce) {
+			t.Fatalf("err = %v, want *check.Error", err)
+		}
+		return ce.Problems
+	}
+	b.Email = "DEACON.BAKER@example.org"
+	if p := fields(func() error { _, err := officer.Update(ctx, d, b); return err }()); p["email"] == "" {
+		t.Errorf("email in use: problems %v", p)
+	}
+	bad := officer.Officer{ID: b.ID, Name: "", Office: officer.Deacon, Email: "nope", Mobile: "555"}
+	p := fields(func() error { _, err := officer.Update(ctx, d, bad); return err }())
+	if p["mobile"] == "" {
+		t.Errorf("bad mobile: problems %v", p)
+	}
+	bad.Mobile = ""
+	p = fields(func() error { _, err := officer.Update(ctx, d, bad); return err }())
+	for _, f := range []string{"name", "team", "email"} {
+		if p[f] == "" {
+			t.Errorf("no problem reported for %s: %v", f, p)
+		}
+	}
+	if _, err := officer.Update(ctx, d, officer.Officer{ID: 999, Name: "X", Office: officer.RE, Email: "x@example.org"}); !errors.Is(err, officer.ErrNotFound) {
+		t.Errorf("missing officer: err = %v", err)
 	}
 }

@@ -1,0 +1,33 @@
+{{define "content"}}
+<h1>Officers</h1>
+{{template "status" .}}
+<p class="actions">
+  <a class="button-link" href="/admin/officers/new">Add an officer</a>
+  <a class="button-link secondary" href="/admin/officers.csv" download>Download as a spreadsheet (CSV)</a>
+</p>
+<nav aria-label="Show officers">
+  <ul class="filters">
+  {{range .Filters}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}
+  </ul>
+</nav>
+{{if .Officers}}
+<table class="stack">
+  <caption>{{len .Officers}} {{if eq (len .Officers) 1}}officer{{else}}officers{{end}}</caption>
+  <thead><tr><th scope="col">Name</th><th scope="col">Office</th><th scope="col">Team</th><th scope="col">Email</th><th scope="col">Mobile</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {{range .Officers}}
+    <tr>
+      <th scope="row" data-label="Name"><a href="/admin/officers/{{.ID}}">{{.Name}}</a></th>
+      <td data-label="Office">{{$.OfficeName .Office}}</td>
+      <td data-label="Team">{{if .Team}}Team {{.Team}}{{else}}—{{end}}</td>
+      <td data-label="Email">{{.Email}}</td>
+      <td data-label="Mobile">{{if .Mobile}}<a href="{{tel .Mobile}}">{{phone .Mobile}}</a>{{else}}—{{end}}</td>
+      <td data-label="Status">{{if .Active}}Active{{else}}<strong>Inactive</strong>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<p>No officers to show.</p>
+{{end}}
+{{end}}

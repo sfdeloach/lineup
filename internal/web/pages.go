@@ -74,7 +74,8 @@ func (a adminService) NextDue() string {
 }
 
 type adminData struct {
-	Title    string
+	Page
+	Missing  string // set on the "not found" page: what wasn't found
 	Services []adminService
 	Outbox   map[string]int
 	Alerts   []alert.Alert // open alerts (NFR-10)
@@ -96,7 +97,7 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	d := adminData{Title: "Lineups", Outbox: map[string]int{}}
+	d := adminData{Page: s.page(r, "Lineups", "lineups"), Outbox: map[string]int{}}
 	js, err := scheduler.List(ctx, s.DB, today)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -147,7 +148,7 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, http.StatusOK, "admin", d)
+	s.renderAdmin(w, http.StatusOK, "admin", &d)
 }
 
 // adminStandby fills in a service's standby list and open offers.

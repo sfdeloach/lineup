@@ -7,10 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/audit"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
 	"github.com/sfdeloach/lineup/internal/scheduler"
+	"github.com/sfdeloach/lineup/internal/settings"
 )
 
 // Jobs is what each scheduled job does (GEN-4, NOT-2, NOT-3, REC-1,
@@ -155,11 +157,20 @@ func joinNotes(notes []string, more string) string {
 	return strings.Join(notes, "; ")
 }
 
-// Sweep returns the scheduler's offer sweep (CRC-3 to CRC-6): each tick,
-// open positions whose next tier is due are offered to it.
+// Sweep returns what the scheduler does on every tick after its jobs:
+// open positions whose next tier is due are offered to it (CRC-3 to
+// CRC-6), and audit entries older than the audit_months setting are
+// deleted (ACC-8).
 func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 	return func(ctx context.Context, now time.Time) error {
-		_, err := offer.Sweep(ctx, d, now)
+		if _, err := offer.Sweep(ctx, d, now); err != nil {
+			return err
+		}
+		set, err := settings.Load(ctx, d)
+		if err != nil {
+			return err
+		}
+		_, err = audit.Prune(ctx, d, set.AuditMonths, now)
 		return err
 	}
 }

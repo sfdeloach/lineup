@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/alert"
+	"github.com/sfdeloach/lineup/internal/audit"
 	"github.com/sfdeloach/lineup/internal/db"
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/lineup"
@@ -68,6 +69,7 @@ commands:
   resume    send held messages again
   jobs      list scheduled jobs and when they run (nothing is sent)
   alerts    list open alerts, or mark one seen: lineup alerts ack 3
+  audit     list the latest changes to people, roles, leads and settings
 
 settings (flags override; run 'lineup <command> -h' for flags):
   LINEUP_DB         database file             (default lineup.db)
@@ -116,7 +118,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&seedFile, "file", seedFile, "seed file")
 	case "generate":
 		fs.StringVar(&times, "times", times, "start times of the 1st and 2nd services, HH:MM,HH:MM")
-	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts":
+	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit":
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -146,6 +148,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdJobs(ctx, c, stdout)
 	case "alerts":
 		err = cmdAlerts(ctx, c, fs.Args(), stdout)
+	case "audit":
+		err = cmdAudit(ctx, c, stdout)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "lineup %s: %v\n", cmd, err)
@@ -337,6 +341,34 @@ func cmdAlerts(ctx context.Context, c config, args []string, out io.Writer) erro
 		return nil
 	}
 	return errors.New("want no arguments, or: ack ID")
+}
+
+// cmdAudit lists the latest audit entries (ACC-8), newest first, names only.
+func cmdAudit(ctx context.Context, c config, out io.Writer) error {
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	es, err := audit.List(ctx, d, 50)
+	if err != nil {
+		return err
+	}
+	if len(es) == 0 {
+		fmt.Fprintln(out, "No changes recorded yet.")
+	}
+	for _, e := range es {
+		by := e.Actor
+		if e.OnBehalfOf != "" {
+			by += " for " + e.OnBehalfOf
+		}
+		line := fmt.Sprintf("%s  %-9s %s %s: %s", e.At.In(lineup.Zone).Format("Mon Jan 2 2006 3:04 pm"), by, e.Kind, e.Subject, e.Action)
+		if e.Detail != "" {
+			line += " (" + e.Detail + ")"
+		}
+		fmt.Fprintln(out, line)
+	}
+	return nil
 }
 
 func cmdServe(ctx context.Context, c config, logOut io.Writer) error {

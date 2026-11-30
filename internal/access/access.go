@@ -184,3 +184,59 @@ func Holders(ctx context.Context, q person.Querier, role Role) ([]person.Person,
 	sort.Slice(ps, func(i, j int) bool { return ps[i].Name < ps[j].Name })
 	return ps, nil
 }
+
+// GrantRow is one role grant and its holder, active or not.
+type GrantRow struct {
+	Role      Role
+	Holder    person.Person
+	GrantedAt string
+	GrantedBy string
+}
+
+// Grants lists every grant of the granted roles, by role then holder's
+// name. A grant held by an inactive person gives no access (Roles) but
+// is listed, so the administrator can see and revoke it.
+func Grants(ctx context.Context, q person.Querier) ([]GrantRow, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT role, coalesce(officer_id, 0), coalesce(staff_id, 0), granted_at, granted_by FROM role_grants`)
+	if err != nil {
+		return nil, err
+	}
+	type raw struct {
+		role, at, by string
+		ref          person.Ref
+	}
+	var rs []raw
+	for rows.Next() {
+		var x raw
+		var o, s int64
+		if err := rows.Scan(&x.role, &o, &s, &x.at, &x.by); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		x.ref = person.StaffRef(s)
+		if o != 0 {
+			x.ref = person.OfficerRef(o)
+		}
+		rs = append(rs, x)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []GrantRow
+	for _, x := range rs {
+		p, err := person.Lookup(ctx, q, x.ref)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, GrantRow{Role: Role(x.role), Holder: p, GrantedAt: x.at, GrantedBy: x.by})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Role != out[j].Role {
+			return out[i].Role < out[j].Role
+		}
+		return out[i].Holder.Name < out[j].Holder.Name
+	})
+	return out, nil
+}

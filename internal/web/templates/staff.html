@@ -1,0 +1,35 @@
+{{define "content"}}
+<p class="back"><a href="/admin/staff">All staff</a></p>
+<h1>{{if .New}}Add a staff member{{else}}{{.Staff.Name}}{{end}}</h1>
+{{template "status" .}}
+{{if not .New}}
+<dl class="detail">
+  <div><dt>Status</dt><dd>{{if .Staff.Active}}Active{{else}}<strong>Inactive</strong>: holds no role and receives nothing{{end}}</dd></div>
+  {{if .Staff.Active}}<div><dt>Roles</dt><dd>{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{if eq $r "admin"}}Administrator{{else}}Viewer{{end}}{{else}}None{{end}} · <a href="/admin/roles">Roles</a></dd></div>{{end}}
+</dl>
+{{end}}
+<form method="post" action="{{if .New}}/admin/staff{{else}}/admin/staff/{{.Staff.ID}}{{end}}" novalidate>
+  {{template "csrf" .}}
+  {{template "input" (field .Form "name" "Name" "text" | required | auto "name")}}
+  {{template "input" (field .Form "email" "Email" "email" | required | auto "email")}}
+  <button type="submit" class="button confirm">{{if .New}}Add staff member{{else}}Save changes{{end}}</button>
+</form>
+{{if not .New}}
+<section class="danger">
+  {{if .Staff.Active}}
+  <h2>Deactivate</h2>
+  <p>They lose every role and receive nothing more. You can reactivate them later.</p>
+  <form method="post" action="/admin/staff/{{.Staff.ID}}/deactivate">
+    {{template "csrf" .}}
+    <button type="submit" class="button release">Deactivate {{.Staff.Name}}</button>
+  </form>
+  {{else}}
+  <h2>Reactivate</h2>
+  <form method="post" action="/admin/staff/{{.Staff.ID}}/reactivate">
+    {{template "csrf" .}}
+    <button type="submit" class="button confirm">Reactivate {{.Staff.Name}}</button>
+  </form>
+  {{end}}
+</section>
+{{end}}
+{{end}}
