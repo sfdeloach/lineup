@@ -1,6 +1,6 @@
 # Lineup — Communion Server Coordination
 
-## Current State, Problem Definition, and Decisions (Last updated: 2026-11-29, Stage 6)
+## Current State, Problem Definition, and Decisions (Last updated: 2026-11-30, Stage 6)
 
 Working name: **Lineup**. Owner: the Church Administrator, Saint Andrew's Chapel (SAC), Sanford, Florida.
 
@@ -144,6 +144,8 @@ Communication today is almost entirely email, with an occasional phone call.
   - The deacon team is always the team for the month of the **actual service date**, including services moved for Christmas, Easter, or Ligonier Sunday.
   - Maundy Thursday uses the deacon team for its month and that month's **1st-service** roster.
 - **Standing unavailability:** date-ranged ("unavailable for 1st service, Nov 1 – Jan 31") or for a single service. Applies automatically and expires on its own.
+  - **How it works** (Stage 6): the administrator enters it for an active RE or deacon (officers entering their own is for later). Each entry is a date range, inclusive, and any of 1st service, 2nd service and evening; a single service is a one-day range. Maundy Thursday counts as evening. No reason is kept. An entry is removed and entered again rather than edited, and is deleted the day after it ends; the audit log records each one added or removed.
+  - A man's positions in services it covers are generated open, with the base roster unchanged; drafts already generated open at once, and removing the entry puts him back in drafts where his place is still open. A published position is released through the normal process, as when an officer is deactivated, after the administrator has seen what will happen and confirmed. He leaves those services' standby lists, his links for them stop working, and he gets one email saying what was released. While it applies he is not offered positions, invited to stand by, or able to claim or stand by in those services.
 - **Default is "serving unless released,"** plus an explicit confirmation. An unconfirmed man remains assigned and is flagged to the administrator at the deadline.
 - **Release and claim:** a man releases his position; eligible men are notified in tiers; the first to claim it gets it. No approval needed. The administrator can override.
   - **Morning:** (1) that service's standby volunteers, all at once; (2) after 24 hours unclaimed, the on-duty team's deacons; (3) after another 24 hours, the off-duty deacons. REs are not notified, but any eligible RE or deacon may claim an open morning position from the lineup.
