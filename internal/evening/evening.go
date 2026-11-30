@@ -37,8 +37,11 @@ type Entry struct {
 	PreacherName string
 	Guest        bool
 	TEs          []TE // present and still active, by name; may include the preacher
-	EnteredAt    string
-	EnteredBy    string
+	// StandsDown is the TE the administrator chose not to serve when more
+	// than three TEs would (EVE-9); 0 if none chosen.
+	StandsDown int64
+	EnteredAt  string
+	EnteredBy  string
 }
 
 // Preacher is how the preacher is written: his name, or "a guest preacher".
@@ -59,12 +62,24 @@ const MaxTEs = 3
 
 // Serving splits the TEs present into those who serve Lakeside and any
 // beyond the three spots (EVE-2, EVE-9). The preacher stays in the
-// pulpit, so he is left out. TEs are taken by name.
+// pulpit, so he is left out. TEs are taken by name, except that the TE
+// the administrator chose to stand down (StandsDown) is taken last.
 func (e Entry) Serving() (placed, extra []TE) {
+	var cands []TE
+	var down *TE
 	for _, t := range e.TEs {
-		if t.ID == e.PreacherID {
-			continue
+		switch {
+		case t.ID == e.PreacherID:
+		case t.ID == e.StandsDown:
+			down = &t
+		default:
+			cands = append(cands, t)
 		}
+	}
+	if down != nil {
+		cands = append(cands, *down)
+	}
+	for _, t := range cands {
 		if len(placed) < MaxTEs {
 			placed = append(placed, t)
 		} else {
@@ -72,6 +87,20 @@ func (e Entry) Serving() (placed, extra []TE) {
 		}
 	}
 	return placed, extra
+}
+
+// Choosing reports whether more TEs would serve than there are Lakeside
+// spots, so the administrator chooses who stands down (EVE-9).
+func (e Entry) Choosing() bool {
+	_, extra := e.Serving()
+	return len(extra) > 0
+}
+
+// Chosen reports whether the administrator has chosen who stands down
+// and that choice applies (EVE-9).
+func (e Entry) Chosen() bool {
+	_, extra := e.Serving()
+	return e.StandsDown != 0 && slices.ContainsFunc(extra, func(t TE) bool { return t.ID == e.StandsDown })
 }
 
 // TEOrder is the order in which TEs fill Lakeside: transept first, so a
@@ -97,8 +126,8 @@ func Spots(n int) (te, re []string) {
 	return te, re
 }
 
-// Check returns what's wrong with an entry, by form field: "preacher"
-// and "tes".
+// Check returns what's wrong with an entry, by form field: "preacher",
+// "tes" and "stands_down".
 func Check(ctx context.Context, q Querier, e Entry) (check.Problems, error) {
 	p := check.Problems{}
 	switch {
@@ -124,6 +153,9 @@ func Check(ctx context.Context, q Querier, e Entry) (check.Problems, error) {
 			p.Add("tes", "Tick pastors from the list only. Only active pastors can be present.")
 		}
 	}
+	if e.StandsDown != 0 && (e.StandsDown == e.PreacherID || !e.Present(e.StandsDown)) {
+		p.Add("stands_down", "Choose a pastor who is present and not preaching.")
+	}
 	return p, nil
 }
 
@@ -137,7 +169,8 @@ const stamp = "2006-01-02T15:04:05Z"
 
 // Save checks an entry and stores it, replacing any earlier one for the
 // occasion. A refused entry comes back as a *check.Error. by is who
-// entered it.
+// entered it. A choice of who stands down is kept only while more TEs
+// would serve than there are spots (EVE-9).
 func Save(ctx context.Context, q Querier, e Entry, by string, now time.Time) (Entry, error) {
 	p, err := Check(ctx, q, e)
 	if err != nil {
@@ -146,15 +179,18 @@ func Save(ctx context.Context, q Querier, e Entry, by string, now time.Time) (En
 	if err := p.Err(); err != nil {
 		return e, err
 	}
-	var preacher any
+	var preacher, down any
 	if e.PreacherID != 0 {
 		preacher = e.PreacherID
 	}
+	if e.Chosen() {
+		down = e.StandsDown
+	}
 	if _, err := q.ExecContext(ctx, `
-		INSERT INTO evening_entries (occasion, preacher_id, guest, entered_at, entered_by) VALUES (?, ?, ?, ?, ?)
+		INSERT INTO evening_entries (occasion, preacher_id, guest, entered_at, entered_by, stands_down) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (occasion) DO UPDATE SET preacher_id = excluded.preacher_id, guest = excluded.guest,
-			entered_at = excluded.entered_at, entered_by = excluded.entered_by`,
-		e.Occasion, preacher, e.Guest, now.UTC().Format(stamp), by); err != nil {
+			entered_at = excluded.entered_at, entered_by = excluded.entered_by, stands_down = excluded.stands_down`,
+		e.Occasion, preacher, e.Guest, now.UTC().Format(stamp), by, down); err != nil {
 		return e, err
 	}
 	if _, err := q.ExecContext(ctx, `DELETE FROM evening_tes WHERE occasion = ?`, e.Occasion); err != nil {
@@ -172,11 +208,11 @@ func Save(ctx context.Context, q Querier, e Entry, by string, now time.Time) (En
 // Get returns an occasion's entry, or ErrNotEntered.
 func Get(ctx context.Context, q Querier, occasion string) (Entry, error) {
 	e := Entry{Occasion: occasion}
-	var preacher sql.NullInt64
+	var preacher, down sql.NullInt64
 	err := q.QueryRowContext(ctx, `
-		SELECT e.preacher_id, coalesce(o.name, ''), e.guest, e.entered_at, e.entered_by
+		SELECT e.preacher_id, coalesce(o.name, ''), e.guest, e.entered_at, e.entered_by, e.stands_down
 		FROM evening_entries e LEFT JOIN officers o ON o.id = e.preacher_id WHERE e.occasion = ?`, occasion).
-		Scan(&preacher, &e.PreacherName, &e.Guest, &e.EnteredAt, &e.EnteredBy)
+		Scan(&preacher, &e.PreacherName, &e.Guest, &e.EnteredAt, &e.EnteredBy, &down)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotEntered
 	}
@@ -184,6 +220,7 @@ func Get(ctx context.Context, q Querier, occasion string) (Entry, error) {
 		return e, err
 	}
 	e.PreacherID = preacher.Int64
+	e.StandsDown = down.Int64
 	rows, err := q.QueryContext(ctx, `
 		SELECT o.id, o.name FROM evening_tes t JOIN officers o ON o.id = t.officer_id
 		WHERE t.occasion = ? AND o.active = 1 ORDER BY o.name, o.id`, occasion)
@@ -198,7 +235,13 @@ func Get(ctx context.Context, q Querier, occasion string) (Entry, error) {
 		}
 		e.TEs = append(e.TEs, t)
 	}
-	return e, rows.Err()
+	if err := rows.Err(); err != nil {
+		return e, err
+	}
+	if !e.Chosen() {
+		e.StandsDown = 0 // he left, or no longer needs to stand down
+	}
+	return e, nil
 }
 
 // Entered reports whether an occasion's entry has been saved (GEN-5).

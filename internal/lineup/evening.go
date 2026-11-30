@@ -17,6 +17,7 @@ type EveningFill struct {
 	Entered bool         // the preacher and TEs present had been entered
 	TEs     []evening.TE // TEs placed on Lakeside
 	Extra   []evening.TE // TEs present beyond the three Lakeside spots (EVE-9)
+	Chosen  bool         // the administrator chose which of them stands down (EVE-9)
 	Picked  []int64      // REs picked from the rotation, in the order picked
 	Short   int          // RE spots left open: not enough REs available
 }
@@ -107,6 +108,7 @@ func fillEvening(ctx context.Context, tx *sql.Tx, s Service, actor string) (Even
 	}
 	f.Entered = true
 	f.TEs, f.Extra = e.Serving()
+	f.Chosen = e.Chosen()
 	teCodes, reCodes := evening.Spots(len(f.TEs))
 	for i, t := range f.TEs {
 		if err := put(teCodes[i], t.ID, Confirmed, e.EnteredBy); err != nil {

@@ -184,3 +184,88 @@ func TestNames(t *testing.T) {
 		}
 	}
 }
+
+// EVE-9: with four TEs serving, the administrator chooses who stands
+// down; each choice leaves the other three placed, by name.
+func TestStandsDown(t *testing.T) {
+	a, b, c, d := te(1, "Pastor Allen"), te(2, "Pastor Brooks"), te(3, "Pastor Carter"), te(4, "Pastor Dixon")
+	all := []evening.TE{a, b, c, d}
+	for _, down := range all {
+		e := evening.Entry{Guest: true, TEs: all, StandsDown: down.ID}
+		placed, extra := e.Serving()
+		var want []evening.TE
+		for _, x := range all {
+			if x != down {
+				want = append(want, x)
+			}
+		}
+		if !slices.Equal(placed, want) || !slices.Equal(extra, []evening.TE{down}) {
+			t.Errorf("%s stands down: Serving = %v, %v", down.Name, placed, extra)
+		}
+		if !e.Choosing() || !e.Chosen() {
+			t.Errorf("%s stands down: Choosing %v, Chosen %v", down.Name, e.Choosing(), e.Chosen())
+		}
+	}
+	// With three serving, a choice doesn't apply: nobody stands down.
+	e := evening.Entry{Guest: true, TEs: []evening.TE{a, b, c}, StandsDown: 1}
+	if placed, extra := e.Serving(); len(placed) != 3 || len(extra) != 0 || e.Chosen() || e.Choosing() {
+		t.Errorf("three serving with a choice: %v, %v, chosen %v", placed, extra, e.Chosen())
+	}
+}
+
+// EVE-9: the choice is saved while it applies, refused for a pastor not
+// present or preaching, and dropped once only three would serve.
+func TestSaveStandsDown(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	var ids []int64
+	for _, n := range []string{"Pastor Allen", "Pastor Brooks", "Pastor Carter", "Pastor Dixon"} {
+		ids = append(ids, mk(t, ctx, d, n, officer.TE))
+	}
+	tes := func(xs ...int64) []evening.TE {
+		var out []evening.TE
+		for _, x := range xs {
+			out = append(out, evening.TE{ID: x})
+		}
+		return out
+	}
+	const occ = "2027-01-evening"
+	e, err := evening.Save(ctx, d, evening.Entry{Occasion: occ, Guest: true, TEs: tes(ids...), StandsDown: ids[1]}, "admin-ui", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.StandsDown != ids[1] {
+		t.Errorf("saved StandsDown = %d, want %d", e.StandsDown, ids[1])
+	}
+	if placed, _ := e.Serving(); len(placed) != 3 || placed[1].Name != "Pastor Carter" {
+		t.Errorf("placed = %v", placed)
+	}
+	for _, bad := range []evening.Entry{
+		{Occasion: occ, Guest: true, TEs: tes(ids[0], ids[1], ids[2]), StandsDown: ids[3]},
+		{Occasion: occ, PreacherID: ids[0], TEs: tes(ids...), StandsDown: ids[0]},
+	} {
+		_, err := evening.Save(ctx, d, bad, "admin-ui", now)
+		var ce *check.Error
+		if !errors.As(err, &ce) || ce.Problems["stands_down"] == "" {
+			t.Errorf("StandsDown %d: err = %v, want a stands_down problem", bad.StandsDown, err)
+		}
+	}
+	// A preacher from among the four leaves three serving: the choice goes.
+	e, err = evening.Save(ctx, d, evening.Entry{Occasion: occ, PreacherID: ids[0], TEs: tes(ids...), StandsDown: ids[1]}, "admin-ui", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.StandsDown != 0 {
+		t.Errorf("StandsDown = %d after a TE preaches, want 0", e.StandsDown)
+	}
+	// A chosen TE deactivated later: the choice no longer applies.
+	if _, err := evening.Save(ctx, d, evening.Entry{Occasion: occ, Guest: true, TEs: tes(ids...), StandsDown: ids[3]}, "admin-ui", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := officer.SetActive(ctx, d, ids[3], false); err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := evening.Get(ctx, d, occ); e.StandsDown != 0 || len(e.TEs) != 3 {
+		t.Errorf("after deactivation: %+v", e)
+	}
+}

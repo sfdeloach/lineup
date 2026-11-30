@@ -11,6 +11,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
+	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/roster"
 	"github.com/sfdeloach/lineup/internal/scheduler"
@@ -54,8 +55,9 @@ type adminService struct {
 	Offers        []adminOpening   // positions being offered (CRC-3 to CRC-6)
 	Away          map[int64]string // open positions whose base-roster man is unavailable (GEN-2), by assignment
 
-	Evening  bool   // an evening service (EVE-11)
-	Preacher string // evening: the preacher, "a guest preacher", or "" if not entered
+	Evening  bool           // an evening service (EVE-11)
+	Preacher string         // evening: the preacher, "a guest preacher", or "" if not entered
+	Deacons  map[int64]bool // evening: officers placed who are deacons (EVE-12)
 }
 
 // AwayName is the base-roster man unavailable for an open position, or "".
@@ -155,6 +157,14 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 			case !errors.Is(err, evening.ErrNotEntered):
 				s.serverError(w, r, err)
 				return
+			}
+			// EVE-12: a deacon in an evening lineup is there by override.
+			a.Deacons = map[int64]bool{}
+			for _, x := range as {
+				o, err := officer.Get(ctx, s.DB, x.OfficerID)
+				if err == nil && o.Office == officer.Deacon {
+					a.Deacons[x.OfficerID] = true
+				}
 			}
 		}
 		if err := adminAway(r, s.DB, &a); err != nil {

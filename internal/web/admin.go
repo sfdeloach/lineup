@@ -35,7 +35,7 @@ var adminPages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"admin", "officers", "officer", "deactivate", "staff-list", "staff", "roles", "leads", "audit",
 		"rosters", "homes", "calendar", "occasion", "ligonier", "calendar-confirm",
-		"unavailability", "unavailable", "unavailable-confirm", "evening-list", "evening", "rotation"} {
+		"unavailability", "unavailable", "unavailable-confirm", "evening-list", "evening", "evening-confirm", "rotation"} {
 		m[name] = template.Must(template.New("").Funcs(adminFuncs).ParseFS(templateFS,
 			"templates/layout.html", "templates/admin-parts.html", "templates/"+name+".html"))
 	}
@@ -123,6 +123,8 @@ var done = map[string]string{
 	"unavail-added":       "Unavailability added. His positions in the services it covers are open, and he is told of any he had been sent.",
 	"unavail-removed":     "Unavailability removed. He is back in draft lineups where his place was still open. Published lineups are unchanged.",
 	"evening-saved":       "Preacher and pastors saved. Any draft lineup has its elders picked again.",
+	"evening-changed":     "Preacher and pastors saved. The lineup below is changed, and the men affected are being emailed.",
+	"deacon-placed":       "Deacon placed. He is being emailed his position, guide, and confirm and release links.",
 	"evening-published":   "Preacher and pastors saved. The held lineup is now published, and the elders picked have been sent their positions.",
 	"rotation-saved":      "Rotation order saved. Draft evening lineups have their elders picked again.",
 }
@@ -433,6 +435,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	r("POST /admin/evening/order", s.rotationSave)
 	r("GET /admin/evening/{key}", s.eveningShow)
 	r("POST /admin/evening/{key}", s.eveningSave)
+	r("POST /admin/evening/{key}/deacon", s.eveningDeacon)
 }
 
 type navItem struct {

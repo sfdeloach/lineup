@@ -1,0 +1,19 @@
+{{define "evening-dropped.subject"}}No longer needed: {{.PositionName}}, {{.ServiceName}}, {{.ShortDate}}{{end}}
+
+{{define "evening-dropped.text"}}
+{{.To.Name}},
+
+The pastors serving at this evening service have changed, and a pastor
+will now serve at your position:
+
+  {{.When}} ({{.ServiceName}})
+  Position: {{.PositionName}} ({{.Position.Code}})
+
+You no longer need to serve at this service. Links in earlier emails
+about this position no longer work.
+{{if .InRotation}}
+You keep your place in the evening rotation, so you'll be among the
+first asked next time.
+{{end}}
+Thank you for being ready to serve.
+{{end}}

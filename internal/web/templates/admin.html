@@ -57,7 +57,7 @@
     {{range .Assignments}}
       <tr class="state-{{.State}}">
         <td>{{if $svc.Evening}}{{.Position.Name}} ({{.Position.Code}}){{else}}{{.Position.Code}}{{end}}</td>
-        <td>{{if .Name}}{{.Name}}{{else if $svc.AwayName .ID}}— ({{$svc.AwayName .ID}} unavailable){{else}}—{{end}}</td>
+        <td>{{if .Name}}{{.Name}}{{if index $svc.Deacons .OfficerID}} (deacon){{end}}{{else if $svc.AwayName .ID}}— ({{$svc.AwayName .ID}} unavailable){{else}}—{{end}}</td>
         <td>{{if eq .State "assigned"}}Unconfirmed{{else if eq .State "confirmed"}}Confirmed{{else if eq .State "open"}}Open{{else}}Cancelled{{end}}</td>
         {{if not $svc.Evening}}<td>{{.Position.Bread}}B / {{.Position.Wine}}W</td>{{end}}
         <td class="small">{{.UpdatedAt}} by {{.UpdatedBy}}</td>

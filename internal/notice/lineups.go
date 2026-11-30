@@ -15,6 +15,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/standby"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // Lineup is one service's lineup in a day's notice. It holds names only,
@@ -27,6 +28,7 @@ type Lineup struct {
 	Unconfirmed []Row // men assigned who haven't confirmed
 	Lead        string
 	NoLead      bool // no active day-of lead (DAY-1)
+	LeadAway    bool // the lead is unavailable for this service (OFF-7, DAY-1)
 
 	Evening  bool   // an evening service: deacon assistants are arranged by the team (EVE-11)
 	Preacher string // evening: the preacher, "a guest preacher", or "" if not entered
@@ -200,6 +202,18 @@ func dayLineup(ctx context.Context, tx *sql.Tx, s lineup.Service) (Lineup, error
 		return l, err
 	default:
 		l.Lead = lead.Name
+		if l.LeadAway, err = LeadAway(ctx, tx, s, lead); err != nil {
+			return l, err
+		}
 	}
 	return l, nil
+}
+
+// LeadAway reports whether a service's day-of lead is an officer marked
+// unavailable for it (OFF-7, DAY-1).
+func LeadAway(ctx context.Context, q unavail.Querier, s lineup.Service, lead person.Person) (bool, error) {
+	if lead.Ref.Kind != person.Officer {
+		return false, nil
+	}
+	return unavail.Unavailable(ctx, q, lead.Ref.ID, s.Date, s.Slot())
 }

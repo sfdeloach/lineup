@@ -269,3 +269,52 @@ func TestGrants(t *testing.T) {
 		t.Errorf("Grants = %v, want %s", got, want)
 	}
 }
+
+// ACC-2, EVE-12: a deacon sees morning services, and an evening service
+// only while he holds a position in it; officers, viewers and
+// administrators see both.
+func TestSeesService(t *testing.T) {
+	ctx := context.Background()
+	d, p := fixture(t)
+	grant(t, d, p.avery, access.Admin)
+	grant(t, d, p.quinn, access.Viewer)
+	svc := func(format string, no int) int64 {
+		res, err := d.Exec(`INSERT INTO services (date, start_time, format, service_no, deacon_team) VALUES ('2027-01-17', '09:30', ?, ?, 'A')`, format, no)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	morning, eveningSvc := svc("morning", 1), svc("evening", 1)
+	sees := func(r person.Ref, id int64) bool {
+		ok, err := access.SeesService(ctx, d, r, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	for _, r := range []person.Ref{p.avery, p.quinn, p.elder} {
+		if !sees(r, morning) || !sees(r, eveningSvc) {
+			t.Errorf("%s doesn't see both", r)
+		}
+	}
+	if !sees(p.deacon, morning) || sees(p.deacon, eveningSvc) {
+		t.Error("deacon: wants morning only")
+	}
+	var pos int64
+	d.QueryRow(`SELECT id FROM positions WHERE code = 'WT'`).Scan(&pos)
+	if _, err := d.Exec(`INSERT INTO assignments (service_id, position_id, officer_id, state, updated_by) VALUES (?, ?, ?, 'assigned', 'admin-ui')`,
+		eveningSvc, pos, p.deacon.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !sees(p.deacon, eveningSvc) {
+		t.Error("deacon placed in the evening doesn't see it")
+	}
+	if _, err := d.Exec(`UPDATE assignments SET state = 'open', officer_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if sees(p.deacon, eveningSvc) || sees(person.StaffRef(999), morning) {
+		t.Error("released deacon, or unknown person, sees it")
+	}
+}

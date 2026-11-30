@@ -45,7 +45,7 @@ func (f fx) count(t *testing.T, query string) int {
 // EVE-1, GEN-5, EVE-11, ACC-5, NFR-2: the Evening screens. Opening them
 // changes nothing; a refused entry comes back by field; a saved entry
 // picks the draft's elders; the Lineups page names the preacher and the
-// deacon assistants' arrangement; a published lineup's entry is locked.
+// deacon assistants' arrangement; a published lineup's entry stays open.
 func TestEveningScreens(t *testing.T) {
 	f := newFx(t) // now: Dec 24, 2026
 	s := f.generateJanEvening(t)
@@ -102,18 +102,12 @@ func TestEveningScreens(t *testing.T) {
 	_, body = f.get(t, "/admin/evening/2027-01-evening")
 	contains(t, body, `value="`+brooks+`" checked`, `name="te-`+allen+`" value="1" checked`)
 
-	// Published: locked.
+	// Published: the form stays, with a note (EVE-1).
 	if _, err := f.d.Exec(`UPDATE services SET status = 'published' WHERE id = ?`, s.ID); err != nil {
 		t.Fatal(err)
 	}
 	_, body = f.get(t, "/admin/evening/2027-01-evening")
-	if strings.Contains(body, `<form method="post" action="/admin/evening/`) {
-		t.Error("published entry still has a form")
-	}
-	code, _, body = f.post(t, "/admin/evening/2027-01-evening", url.Values{"preacher": {"guest"}})
-	if code != http.StatusConflict || !strings.Contains(body, "already published") {
-		t.Errorf("published: %d", code)
-	}
+	contains(t, body, `<form method="post" action="/admin/evening/2027-01-evening"`, "This lineup is published")
 }
 
 // EVE-5, EVE-10, NFR-2: the rotation screen lists the active elders in

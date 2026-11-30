@@ -1,0 +1,16 @@
+{{define "evening-changed.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Lineup changed after the deadline</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+<p>The administrator has changed this lineup <strong>after the deadline</strong>:</p>
+<table role="presentation" style="font-size:18px;border-collapse:collapse;margin:0 0 16px">
+<tr><td style="padding:4px 16px 4px 0"><strong>When</strong></td><td>{{.When}} ({{.ServiceName}})</td></tr>
+</table>
+<ul>
+{{range .Changes}}<li>{{.}}</li>
+{{end}}</ul>
+<p>The men affected have been emailed. The lineup is frozen, so an open position isn't offered to anyone; it needs filling by hand.</p>
+</body>
+</html>
+{{end}}

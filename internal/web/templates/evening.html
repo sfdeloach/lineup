@@ -4,12 +4,14 @@
 {{template "status" .}}
 <p>{{.Occasion.Name}}, {{.When}}. <strong>{{.Row.State}}.</strong> {{.Row.Note}}</p>
 {{if .Locked}}
-<p>The preacher was {{if .Row.Entered}}{{.Row.Preacher}}{{else}}not entered{{end}}, with {{.Row.TEs}} present.</p>
+<p>The service has started. The preacher was {{if .Row.Entered}}{{.Row.Preacher}}{{else}}not entered{{end}}, with {{.Row.TEs}} present.</p>
 {{else}}
 <form method="post" action="/admin/evening/{{.Occasion.Key}}" novalidate>
   {{template "csrf" .}}
+  {{if .Published}}<p class="note">This lineup is published. If a change drops or adds an elder, you'll see who will be emailed before anything changes.</p>{{end}}
   {{template "radios" (field .Form "preacher" "Preacher" "" | required | hint "A guest's name isn't kept." | choices .Preachers)}}
   {{template "checks" .TEs}}
+  {{with .StandsDown}}{{template "radios" .}}{{end}}
   <button type="submit" class="button confirm">Save</button>
 </form>
 {{end}}
@@ -21,7 +23,7 @@
   {{range .Lineup}}
     <tr>
       <th scope="row" data-label="Position">{{.Position.Name}} <span class="muted">({{.Position.Code}})</span></th>
-      <td data-label="Officer">{{if .Name}}{{.Name}}{{else}}—{{end}}</td>
+      <td data-label="Officer">{{if .Name}}{{.Name}}{{if index $.Deacons .OfficerID}} (deacon){{end}}{{else}}—{{end}}</td>
       <td data-label="Status">{{if eq .State "assigned"}}Unconfirmed{{else if eq .State "confirmed"}}Confirmed{{else if eq .State "open"}}Open{{else}}Cancelled{{end}}</td>
     </tr>
   {{end}}
@@ -31,5 +33,19 @@
     </tr>
   </tbody>
 </table>
+{{end}}
+{{if .Place}}
+<section aria-labelledby="deacon-title">
+<h2 id="deacon-title">Place a deacon</h2>
+<p>Deacons serve in the evening only as a last resort, when no elder can. A deacon placed here is emailed his position, guide, and confirm and release links.</p>
+{{range .Place}}
+<form method="post" action="/admin/evening/{{$.Occasion.Key}}/deacon" novalidate>
+  {{template "csrf" $}}
+  <input type="hidden" name="assignment" value="{{.AssignmentID}}">
+  {{template "select" .Field}}
+  <button type="submit" class="button confirm">Place him in {{.Position}}</button>
+</form>
+{{end}}
+</section>
 {{end}}
 {{end}}

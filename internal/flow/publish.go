@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/alert"
+	"github.com/sfdeloach/lineup/internal/dayof"
 	"github.com/sfdeloach/lineup/internal/evening"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
@@ -116,5 +118,25 @@ func PublishService(ctx context.Context, tx *sql.Tx, s lineup.Service, now time.
 			queued++
 		}
 	}
-	return queued, nil
+	return queued, leadAwayAlert(ctx, tx, s, now)
+}
+
+// leadAwayAlert alerts the administrator when a service's day-of lead is
+// unavailable for it (DAY-1, OFF-7). The lead isn't changed.
+func leadAwayAlert(ctx context.Context, tx *sql.Tx, s lineup.Service, now time.Time) error {
+	lead, err := dayof.Lead(ctx, tx, s.ID)
+	if errors.Is(err, dayof.ErrNoLead) {
+		return nil // the deadline summary says so
+	}
+	if err != nil {
+		return err
+	}
+	away, err := notice.LeadAway(ctx, tx, s, lead)
+	if err != nil || !away {
+		return err
+	}
+	_, err = alert.Raise(ctx, tx, fmt.Sprintf("lead-away:%d:%d", s.ID, lead.Ref.ID), alert.DayOfLead,
+		fmt.Sprintf("%s: the day-of lead, %s, is marked unavailable for this service. Choose another lead for it on the Day-of leads screen.",
+			describe(s), lead.Name), now)
+	return err
 }

@@ -1,0 +1,14 @@
+{{define "evening-changed.subject"}}Lineup changed after the deadline: {{.ServiceName}}, {{.ShortDate}}{{end}}
+
+{{define "evening-changed.text"}}
+{{.To.Name}},
+
+The administrator has changed this lineup after the deadline:
+
+  {{.When}} ({{.ServiceName}})
+
+{{range .Changes}}  - {{.}}
+{{end}}
+The men affected have been emailed. The lineup is frozen, so an open
+position isn't offered to anyone; it needs filling by hand.
+{{end}}

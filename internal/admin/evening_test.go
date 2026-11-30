@@ -21,7 +21,7 @@ func TestSaveEvening(t *testing.T) {
 	brooks := byName(t, d, "Pastor Brooks")
 	allen := byName(t, d, "Pastor Allen")
 
-	_, err := admin.SaveEvening(ctx, d, ui, evening.Entry{Occasion: "2027-01-evening"}, now)
+	_, err := admin.SaveEvening(ctx, d, ui, evening.Entry{Occasion: "2027-01-evening"}, false, now)
 	if p := problems(t, err); p["preacher"] == "" {
 		t.Errorf("no preacher: problems = %v", p)
 	}
@@ -30,15 +30,15 @@ func TestSaveEvening(t *testing.T) {
 	if logged != 0 {
 		t.Errorf("refused entry logged %d", logged)
 	}
-	if _, err := admin.SaveEvening(ctx, d, ui, evening.Entry{Occasion: "2027-01-morning", Guest: true}, now); !errors.Is(err, admin.ErrNotEvening) {
+	if _, err := admin.SaveEvening(ctx, d, ui, evening.Entry{Occasion: "2027-01-morning", Guest: true}, false, now); !errors.Is(err, admin.ErrNotEvening) {
 		t.Errorf("morning occasion: %v", err)
 	}
-	if _, err := admin.SaveEvening(ctx, d, ui, evening.Entry{Occasion: "2027-13-evening", Guest: true}, now); !errors.Is(err, calendar.ErrNotFound) {
+	if _, err := admin.SaveEvening(ctx, d, ui, evening.Entry{Occasion: "2027-13-evening", Guest: true}, false, now); !errors.Is(err, calendar.ErrNotFound) {
 		t.Errorf("unknown occasion: %v", err)
 	}
 
 	if _, err := admin.SaveEvening(ctx, d, ui, evening.Entry{Occasion: "2027-01-evening", PreacherID: brooks.ID,
-		TEs: []evening.TE{{ID: allen.ID}, {ID: brooks.ID}}}, now); err != nil {
+		TEs: []evening.TE{{ID: allen.ID}, {ID: brooks.ID}}}, false, now); err != nil {
 		t.Fatal(err)
 	}
 	got := latest(t, d)

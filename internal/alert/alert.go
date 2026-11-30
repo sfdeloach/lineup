@@ -13,12 +13,13 @@ import (
 
 // Kinds.
 const (
-	JobLate   = "job-late"   // a scheduled job ran well after its time
-	JobMissed = "job-missed" // a scheduled job was too late to be useful and was skipped
-	JobFailed = "job-failed" // a scheduled job kept failing
-	OfferLate = "offer-late" // an offer tier went out well after its time
-	Generate  = "generate"   // a calendar occasion's lineup couldn't be generated
-	Evening   = "evening"    // an evening service needs the administrator (GEN-5, EVE-9)
+	JobLate   = "job-late"    // a scheduled job ran well after its time
+	JobMissed = "job-missed"  // a scheduled job was too late to be useful and was skipped
+	JobFailed = "job-failed"  // a scheduled job kept failing
+	OfferLate = "offer-late"  // an offer tier went out well after its time
+	Generate  = "generate"    // a calendar occasion's lineup couldn't be generated
+	Evening   = "evening"     // an evening service needs the administrator (GEN-5, EVE-9)
+	DayOfLead = "day-of-lead" // a service's day-of lead is unavailable for it (DAY-1)
 )
 
 const stamp = "2006-01-02T15:04:05Z"
@@ -89,4 +90,18 @@ func Ack(ctx context.Context, q Querier, id int64, by string, now time.Time) err
 		return ErrNotFound
 	}
 	return nil
+}
+
+// AckKey marks the open alerts whose keys start with prefix as seen,
+// such as when the administrator has dealt with their cause. It returns
+// how many.
+func AckKey(ctx context.Context, q Querier, prefix, by string, now time.Time) (int, error) {
+	res, err := q.ExecContext(ctx, `
+		UPDATE alerts SET acknowledged_at = ?, acknowledged_by = ?
+		WHERE substr(key, 1, length(?)) = ? AND acknowledged_at IS NULL`, now.UTC().Format(stamp), by, prefix, prefix)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }

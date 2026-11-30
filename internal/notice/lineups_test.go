@@ -13,6 +13,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
+	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // deadline is the default deadline for the 2027-01-03 services: 5:00 pm
@@ -233,6 +234,27 @@ func TestComposerSummaryFlagsMissingLead(t *testing.T) {
 	}
 	if strings.Count(m.Text, "Day-of lead: NOT SET") != 2 {
 		t.Errorf("missing lead not flagged:\n%s", m.Text)
+	}
+}
+
+// NOT-3, DAY-1, OFF-7: a lead unavailable for the 1st service only is
+// flagged for that service.
+func TestComposerSummaryFlagsLeadAway(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	f.publish(t)
+	var ableID int64 // the seed's default lead
+	f.d.QueryRow(`SELECT officer_id FROM day_of_lead_default`).Scan(&ableID)
+	if _, err := unavail.Add(ctx, f.d, unavail.Entry{OfficerID: ableID, From: "2027-01-03", To: "2027-01-03", First: true},
+		"test", "2026-12-01", now); err != nil {
+		t.Fatal(err)
+	}
+	m, err := f.render(t, f.dayItem(t, notice.KindSummary, f.holders(t, access.Admin)[0].Ref), deadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(m.Text, "who is UNAVAILABLE for this service") != 1 || strings.Count(m.HTML, "unavailable for this service") != 1 {
+		t.Errorf("lead away not flagged once:\n%s", m.Text)
 	}
 }
 

@@ -17,15 +17,9 @@ import (
 	"github.com/sfdeloach/lineup/internal/settings"
 )
 
-var (
-	// ErrNotEntered is returned when publishing an evening service whose
-	// preacher and TEs present haven't been entered (GEN-5).
-	ErrNotEntered = evening.ErrNotEntered
-	// ErrEveningPublished is returned when changing the entry of an
-	// evening service already published: changes after publishing come
-	// with EVE-7 and EVE-8.
-	ErrEveningPublished = errors.New("flow: the evening lineup is published; its preacher and TEs can't be changed yet")
-)
+// ErrNotEntered is returned when publishing an evening service whose
+// preacher and TEs present haven't been entered (GEN-5).
+var ErrNotEntered = evening.ErrNotEntered
 
 // generateEvening makes an evening occasion's draft lineup (CAL-1,
 // EVE-2, EVE-3).
@@ -40,15 +34,20 @@ func generateEvening(ctx context.Context, tx *sql.Tx, o calendar.Occasion, date 
 	if err != nil {
 		return nil, err
 	}
-	return []lineup.Service{s}, extraAlert(ctx, tx, s, f, now)
+	return []lineup.Service{s}, extraAlert(ctx, tx, s, f.Extra, f.Chosen, lineup.ActorSystem, now)
 }
 
 // extraAlert alerts the administrator to each TE present beyond the
-// three Lakeside spots, who must be placed by hand (EVE-9).
-func extraAlert(ctx context.Context, tx *sql.Tx, s lineup.Service, f lineup.EveningFill, now time.Time) error {
-	for _, t := range f.Extra {
+// three Lakeside spots, until he chooses which pastor doesn't serve
+// (EVE-9); once he has, the alerts are closed.
+func extraAlert(ctx context.Context, tx *sql.Tx, s lineup.Service, extra []evening.TE, chosen bool, actor string, now time.Time) error {
+	if chosen {
+		_, err := alert.AckKey(ctx, tx, fmt.Sprintf("evening-extra:%d:", s.ID), actor, now)
+		return err
+	}
+	for _, t := range extra {
 		if _, err := alert.Raise(ctx, tx, fmt.Sprintf("evening-extra:%d:%d", s.ID, t.ID), alert.Evening,
-			fmt.Sprintf("%s: %s is entered as present, but the three Lakeside spots are taken by other pastors. Place him by hand.",
+			fmt.Sprintf("%s: %s is entered as present, but the three Lakeside spots are taken by other pastors. Choose on the Evening screen which pastor doesn't serve.",
 				describe(s), t.Name), now); err != nil {
 			return err
 		}
@@ -75,7 +74,7 @@ func repick(ctx context.Context, tx *sql.Tx, s lineup.Service, actor string, now
 	if err != nil {
 		return f, err
 	}
-	return f, extraAlert(ctx, tx, s, f, now)
+	return f, extraAlert(ctx, tx, s, f.Extra, f.Chosen, actor, now)
 }
 
 // RepickEveningDrafts picks every draft evening lineup from fromDay to
@@ -109,18 +108,22 @@ func RepickEveningDrafts(ctx context.Context, tx *sql.Tx, fromDay, toDay, actor 
 // Entered is what saving an evening entry did (EnterEvening).
 type Entered struct {
 	Entry     evening.Entry
-	Service   lineup.Service // the occasion's draft, if generated; ID 0 if not
+	Service   lineup.Service // the occasion's lineup, if generated; ID 0 if not
 	Fill      lineup.EveningFill
 	Published bool // it was held, or past its publish time, and is now published
 	Frozen    bool // and past its deadline, so frozen too
+	// Changed is set when the lineup was already published: what the
+	// new entry changed in it (EVE-7, EVE-8).
+	Changed *EveningEffect
 }
 
 // EnterEvening saves an evening service's preacher and TEs present
 // (EVE-1) inside the caller's transaction. A draft already generated is
 // picked again at once. If its publish time has passed, because the
 // lineup was held for want of the entry (GEN-5), it is published now,
-// and frozen too if the deadline has passed. A published lineup can't be
-// changed yet (ErrEveningPublished). A refused entry is a *check.Error.
+// and frozen too if the deadline has passed. A published lineup is
+// changed in place (changePublished; EVE-7, EVE-8) until the service
+// starts (ErrEveningStarted). A refused entry is a *check.Error.
 func EnterEvening(ctx context.Context, tx *sql.Tx, e evening.Entry, actor string, now time.Time) (Entered, error) {
 	var r Entered
 	ss, err := lineup.ForOccasion(ctx, tx, e.Occasion)
@@ -128,8 +131,14 @@ func EnterEvening(ctx context.Context, tx *sql.Tx, e evening.Entry, actor string
 		return r, err
 	}
 	for _, s := range ss {
-		if s.Status == lineup.Published {
-			return r, ErrEveningPublished
+		if s.Format != "evening" || s.Status != lineup.Published {
+			continue
+		}
+		if started, err := hasStarted(s, now); err != nil || started {
+			if err == nil {
+				err = ErrEveningStarted
+			}
+			return r, err
 		}
 	}
 	if r.Entry, err = evening.Save(ctx, tx, e, actor, now); err != nil {
@@ -143,6 +152,18 @@ func EnterEvening(ctx context.Context, tx *sql.Tx, e evening.Entry, actor string
 			return r, err
 		}
 		r.Service = s
+		if s.Status == lineup.Published {
+			ef, err := changePublished(ctx, tx, s, r.Entry, actor, now)
+			if err != nil {
+				return r, err
+			}
+			r.Changed = &ef
+			r.Fill = lineup.EveningFill{Entered: true, Extra: ef.Change.Extra, Chosen: ef.Change.Chosen}
+			if err := extraAlert(ctx, tx, s, r.Fill.Extra, r.Fill.Chosen, actor, now); err != nil {
+				return r, err
+			}
+			continue
+		}
 		if r.Fill, err = repick(ctx, tx, s, actor, now); err != nil {
 			return r, err
 		}

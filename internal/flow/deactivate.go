@@ -12,6 +12,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/dayof"
+	"github.com/sfdeloach/lineup/internal/evening"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
@@ -59,6 +60,10 @@ const (
 	HowOffered = "offered"
 	HowLate    = "late"
 	HowOpen    = "open"
+	// HowNextRE: a pastor's spot in a published evening lineup goes to
+	// the next RE in the rotation, as when the administrator removes him
+	// from the entry (EVE-8).
+	HowNextRE = "next-re"
 )
 
 // PreviewDeactivation says what deactivating an officer would do,
@@ -128,6 +133,17 @@ func DeactivateOfficer(ctx context.Context, tx *sql.Tx, officerID int64, actor s
 		return dz, err
 	}
 	for _, h := range held {
+		if pastorEvening(ctx, tx, h) {
+			// He has left the entry, being inactive: lay it out again (EVE-8).
+			e, err := evening.Get(ctx, tx, h.s.Occasion)
+			if err != nil {
+				return dz, err
+			}
+			if _, err := changePublished(ctx, tx, h.s, e, actor, now); err != nil {
+				return dz, err
+			}
+			continue
+		}
 		if err := releaseHeld(ctx, tx, h, officerID, actor, notice.EnqueueDeactivatedLate, now); err != nil {
 			return dz, err
 		}
@@ -173,6 +189,8 @@ func (dz Deactivation) Summary() string {
 				p += " (being offered)"
 			case HowLate:
 				p += " (after the deadline: fill it by hand)"
+			case HowNextRE:
+				p += " (to the next elder in the rotation)"
 			}
 			ps = append(ps, p)
 		}
@@ -214,7 +232,9 @@ func released(ctx context.Context, q settings.Querier, hs []held, now time.Time)
 	var out []Released
 	for _, h := range hs {
 		how := HowOpen
-		if h.s.Status == lineup.Published {
+		if pastorEvening(ctx, q, h) {
+			how = HowNextRE
+		} else if h.s.Status == lineup.Published {
 			late, err := pastDeadline(ctx, q, h.s, now)
 			if err != nil {
 				return nil, err
@@ -252,6 +272,17 @@ func releaseHeld(ctx context.Context, tx *sql.Tx, h held, officerID int64, actor
 		return err
 	}
 	return nil
+}
+
+// pastorEvening reports whether a held position is a TE's in a
+// published evening lineup with an entry (EVE-8).
+func pastorEvening(ctx context.Context, q settings.Querier, h held) bool {
+	if h.s.Format != "evening" || h.s.Status != lineup.Published || h.s.Occasion == "" {
+		return false
+	}
+	var office string
+	q.QueryRowContext(ctx, `SELECT office FROM officers WHERE id = ?`, h.a.OfficerID).Scan(&office)
+	return office == "TE"
 }
 
 // upcomingAssignments are the positions an officer holds, assigned or

@@ -16,6 +16,7 @@ The lineup is now frozen. Here is what still needs attention.
 {{end}}{{if .BelowTarget}}  Standby: BELOW TARGET, {{len .Standby}} of {{.StandbyTarget}}{{if .Standby}} ({{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}){{end}}.
 {{else}}  Standby: {{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}
 {{end}}{{if .NoLead}}  Day-of lead: NOT SET. Choose one before the service.
+{{else if .LeadAway}}  Day-of lead: {{.Lead}}, who is UNAVAILABLE for this service. Choose another.
 {{else}}  Day-of lead: {{.Lead}}
 {{end}}{{end}}
 Unconfirmed men are still assigned. Contact details are on the

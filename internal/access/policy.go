@@ -52,3 +52,33 @@ func Can(ctx context.Context, q person.Querier, p person.Ref, a Action) (bool, e
 	}
 	return Allowed(roles, a), nil
 }
+
+// SeesService reports whether a person may see one service's lineup
+// (ACC-2, EVE-12): anyone who may view lineups, except that a deacon
+// sees an evening service only while he holds a position in it, placed
+// there by the administrator. Stage 7's signed-in pages use it; until
+// then a deacon's view of an evening service is his own emails and link
+// pages.
+func SeesService(ctx context.Context, q person.Querier, p person.Ref, serviceID int64) (bool, error) {
+	roles, err := Roles(ctx, q, p)
+	if err != nil || !Allowed(roles, ViewLineup) {
+		return false, err
+	}
+	if slices.Contains(roles, Admin) || slices.Contains(roles, Viewer) || p.Kind != person.Officer {
+		return true, nil
+	}
+	var format, office string
+	if err := q.QueryRowContext(ctx, `SELECT format FROM services WHERE id = ?`, serviceID).Scan(&format); err != nil {
+		return false, err
+	}
+	if err := q.QueryRowContext(ctx, `SELECT office FROM officers WHERE id = ?`, p.ID).Scan(&office); err != nil {
+		return false, err
+	}
+	if format != "evening" || office != "DEACON" {
+		return true, nil
+	}
+	var n int
+	err = q.QueryRowContext(ctx, `SELECT count(*) FROM assignments
+		WHERE service_id = ? AND officer_id = ? AND state IN ('assigned', 'confirmed')`, serviceID, p.ID).Scan(&n)
+	return n > 0, err
+}

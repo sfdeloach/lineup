@@ -66,6 +66,9 @@ type Payload struct {
 	AwayServices string  `json:"away_services,omitempty"`
 	Released     []int64 `json:"released,omitempty"`     // assignment IDs
 	LeftStandby  []int64 `json:"left_standby,omitempty"` // service IDs
+
+	// KindEveningChanged: each change in words, names only (ACC-7).
+	Changes []string `json:"changes,omitempty"`
 }
 
 // Notice is everything a message needs, independent of channel.
@@ -94,6 +97,11 @@ type Notice struct {
 	AwayServices string // e.g. "1st service"
 	Released     []Item // the positions he no longer holds
 	LeftStandby  []Item // the services he is no longer on standby for
+
+	// KindEveningDropped: he is an RE, so he keeps his rotation place (EVE-7).
+	InRotation bool
+	// KindEveningChanged: what the administrator changed (EVE-7, EVE-8, EVE-12).
+	Changes []string
 
 	// KindEveningMissing (GEN-5): when it will be held, and where to enter it.
 	HoldAt   time.Time
@@ -145,6 +153,14 @@ func ChannelFor(person.Person) string { return outbox.Email }
 // EnqueueAssigned queues the NOT-1 notice for an assignment's holder.
 func EnqueueAssigned(ctx context.Context, q outbox.Querier, a lineup.Assignment, now time.Time) (bool, error) {
 	return enqueue(ctx, q, KindAssigned, fmt.Sprintf("assigned:%d:%d", a.ID, a.OfficerID), a.ID, a.OfficerID, now)
+}
+
+// EnqueuePlaced queues the NOT-1 notice for a man the administrator has
+// just put in a position (EVE-8, EVE-12). The key is unique to this
+// placement, so a man placed again in a position he once left is told
+// again.
+func EnqueuePlaced(ctx context.Context, q outbox.Querier, a lineup.Assignment, now time.Time) (bool, error) {
+	return enqueue(ctx, q, KindAssigned, fmt.Sprintf("assigned:%d:%d:%d", a.ID, a.OfficerID, now.UnixNano()), a.ID, a.OfficerID, now)
 }
 
 // EnqueueClaimed queues the confirmation that a man has claimed a
@@ -237,6 +253,10 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		return c.composeUnavailable(ctx, tx, it, o, p)
 	case KindEveningMissing:
 		return c.composeEveningMissing(ctx, tx, it, o, p)
+	case KindEveningDropped:
+		return c.composeDropped(ctx, tx, it, o, p)
+	case KindEveningChanged:
+		return c.composeChanged(ctx, tx, it, o, p)
 	}
 	return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 }

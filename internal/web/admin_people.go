@@ -232,6 +232,8 @@ func (deactivateData) HowText(how string) string {
 		return "offered to others in the usual order"
 	case flow.HowLate:
 		return "after the deadline: you and the day-of lead are emailed, to fill it by hand"
+	case flow.HowNextRE:
+		return "he is no longer among the pastors serving, so the next elder in the rotation is added and emailed"
 	}
 	return "left open; it is offered when the lineup is published"
 }

@@ -153,7 +153,19 @@ go run ./cmd/lineup alerts ack 1
     service starts, the elders then serving move to the bottom of the
     order. The order page sets anyone's place; a new elder joins at the
     bottom, and a deactivated one keeps his place for when he returns.
-    Once published, the entry can't be changed yet.
+    Once published, the entry can still be changed until the service
+    starts: the page first shows each position that changes and who is
+    emailed. A pastor added takes the spot of the elder picked last, who
+    is told he's no longer needed and keeps his place in the order; a
+    pastor removed (or deactivated) frees a spot for the next elder in
+    the order, who is emailed his position (or, with nobody to pick, it
+    is offered in tiers). After the deadline the day-of lead is emailed
+    the changes too. With four pastors serving, the page asks which one
+    doesn't. An open position in a published evening lineup can be
+    given to a deacon, who is emailed his position like anyone else;
+    deacons are never invited, offered or able to claim evening
+    positions themselves. When a lineup publishes, the administrator is
+    alerted if its day-of lead is unavailable for it.
   - **Audit log:** every change to people (including unavailability),
     roles, leads, rosters, the calendar, evening entries, the rotation
     order and settings,

@@ -508,3 +508,12 @@ func sweepOne(ctx context.Context, d *sql.DB, id int64, now time.Time, st *Stats
 	st.Moved++
 	return tx.Commit()
 }
+
+// CloseFor stops offering one position, such as when a pastor takes it
+// (EVE-7) or the administrator places a deacon in it (EVE-12). Claim
+// links for it then find it filled.
+func CloseFor(ctx context.Context, tx *sql.Tx, assignmentID int64, note string, now time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE openings SET status = 'closed', next_at = NULL, closed_at = ?, note = ?
+		WHERE assignment_id = ? AND status = 'open'`, now.UTC().Format(stamp), note, assignmentID)
+	return err
+}

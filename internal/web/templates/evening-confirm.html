@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1>Confirm the change</h1>
+{{template "status" .}}
+<p>Nothing has changed yet. This published lineup, {{.When}}, changes like this:</p>
+<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
+{{if .Late}}<p>The deadline has passed, so {{if .Lead}}the day-of lead, {{.Lead}}, is emailed these changes too{{else}}there is no day-of lead to tell{{end}}, and an open position isn't offered to anyone.</p>{{end}}
+<form method="post" action="/admin/evening/{{.Key}}" class="inline" novalidate>
+  {{template "csrf" .}}
+  {{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}
+  <input type="hidden" name="confirm" value="1">
+  <button type="submit" class="button release">Yes, make the change and email them</button>
+</form>
+<p><a href="/admin/evening/{{.Key}}">No, go back to the evening service</a></p>
+{{end}}

@@ -164,9 +164,9 @@ func TestEveningHeldThenEntered(t *testing.T) {
 	if n := count(t, d, `SELECT count(*) FROM outbox WHERE send_key LIKE 'lineup-published:2027-01-17:%'`); n == 0 {
 		t.Error("viewers not sent the published lineup")
 	}
-	// EVE-1 (part 1): published, so the entry is locked.
-	if _, err := enterEvening(t, d, evening.Entry{Guest: true}, eastern("2027-01-09 10:00")); !errors.Is(err, flow.ErrEveningPublished) {
-		t.Errorf("entry after publishing: %v, want ErrEveningPublished", err)
+	// EVE-1: once the service has started, the entry can't change.
+	if _, err := enterEvening(t, d, evening.Entry{Guest: true}, eastern("2027-01-17 18:00")); !errors.Is(err, flow.ErrEveningStarted) {
+		t.Errorf("entry after the start: %v, want ErrEveningStarted", err)
 	}
 }
 

@@ -20,12 +20,25 @@ import (
 // that isn't an evening service.
 var ErrNotEvening = fmt.Errorf("admin: not an evening service")
 
+// EveningNeedsConfirm is returned, with nothing changed, when a new
+// entry would drop, add or open an RE spot in a published evening
+// lineup (EVE-7, EVE-8). Save it again with confirm set to go ahead.
+type EveningNeedsConfirm struct{ Entered flow.Entered }
+
+func (e *EveningNeedsConfirm) Error() string {
+	return fmt.Sprintf("admin: the entry changes %d positions in a published lineup; confirm it",
+		len(e.Entered.Changed.Change.Spots))
+}
+
 // SaveEvening saves an evening service's preacher and TEs present
 // (EVE-1) and carries it out (flow.EnterEvening: the draft is picked
-// again, and a held lineup is published), with its audit entry (ACC-8).
-// A refused entry comes back as a *check.Error; a published lineup as
-// flow.ErrEveningPublished; an unknown occasion as calendar.ErrNotFound.
-func SaveEvening(ctx context.Context, d *sql.DB, a Actor, e evening.Entry, now time.Time) (flow.Entered, error) {
+// again, a held lineup is published, a published one is changed), with
+// its audit entry (ACC-8). A change to a published lineup that tells
+// anyone returns *EveningNeedsConfirm unless confirm is set, and nothing
+// changes. A refused entry comes back as a *check.Error; a service that
+// has started as flow.ErrEveningStarted; an unknown occasion as
+// calendar.ErrNotFound.
+func SaveEvening(ctx context.Context, d *sql.DB, a Actor, e evening.Entry, confirm bool, now time.Time) (flow.Entered, error) {
 	var r flow.Entered
 	err := inTx(ctx, d, func(tx *sql.Tx) error {
 		set, err := settings.Load(ctx, tx)
@@ -42,8 +55,15 @@ func SaveEvening(ctx context.Context, d *sql.DB, a Actor, e evening.Entry, now t
 		if r, err = flow.EnterEvening(ctx, tx, e, a.By, now); err != nil {
 			return err
 		}
+		if r.Changed != nil && r.Changed.Change.Told() && !confirm {
+			return &EveningNeedsConfirm{Entered: r}
+		}
 		detail := fmt.Sprintf("preacher: %s; TEs present: %s", r.Entry.Preacher(), evening.Names(r.Entry.TEs))
 		switch {
+		case r.Changed != nil && len(r.Changed.Lines) > 0:
+			// Who moved is kept with the lineup (ACC-8, REC-2), not here.
+			detail += fmt.Sprintf("; published lineup changed: %d %s", len(r.Changed.Lines),
+				plural(len(r.Changed.Lines), "position", "positions"))
 		case r.Frozen:
 			detail += "; held lineup published and frozen"
 		case r.Published:
@@ -101,4 +121,19 @@ func sameOrder(a, b []rotation.Member) bool {
 		}
 	}
 	return true
+}
+
+// PlaceDeacon puts a deacon in an open position of a published evening
+// lineup (EVE-12; see flow.PlaceEveningDeacon). Like every lineup
+// change, it is recorded with the lineup (assignment history, CRC-12),
+// which is deleted with it (ACC-8, REC-2), not in the audit log. It
+// returns the change in words.
+func PlaceDeacon(ctx context.Context, d *sql.DB, a Actor, assignmentID, officerID int64, now time.Time) (string, error) {
+	var line string
+	err := inTx(ctx, d, func(tx *sql.Tx) error {
+		var err error
+		_, line, err = flow.PlaceEveningDeacon(ctx, tx, assignmentID, officerID, a.By, now)
+		return err
+	})
+	return line, err
 }

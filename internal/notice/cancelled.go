@@ -56,14 +56,8 @@ func (c Composer) composeCancelled(ctx context.Context, tx *sql.Tx, it outbox.It
 	// cancelled, and then skipped) has nothing to be told. A man on
 	// standby signed up himself, so he always is.
 	if !p.Standby {
-		var told bool
-		if err := tx.QueryRowContext(ctx, `
-			SELECT EXISTS (SELECT 1 FROM outbox
-				WHERE officer_id = ?1 AND status = 'sent' AND kind <> ?3
-				  AND (json_extract(payload, '$.service_id') = ?2
-				       OR json_extract(payload, '$.assignment_id') IN
-				          (SELECT id FROM assignments WHERE service_id = ?2)))`,
-			o.Ref.ID, s.ID, KindCancelled).Scan(&told); err != nil {
+		told, err := wasTold(ctx, tx, o.Ref.ID, s.ID, KindCancelled)
+		if err != nil {
 			return Notice{}, err
 		}
 		if !told {
@@ -101,3 +95,17 @@ func (n Notice) MovedToDate() string { return n.MovedTo.Format("Monday, January 
 
 // MovedToShort is e.g. "Sun Jan 10".
 func (n Notice) MovedToShort() string { return n.MovedTo.Format("Mon Jan 2") }
+
+// wasTold reports whether an officer has been sent any message about a
+// service, other than one of kind except.
+func wasTold(ctx context.Context, tx *sql.Tx, officerID, serviceID int64, except string) (bool, error) {
+	var told bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM outbox
+			WHERE officer_id = ?1 AND status = 'sent' AND kind <> ?3
+			  AND (json_extract(payload, '$.service_id') = ?2
+			       OR json_extract(payload, '$.assignment_id') IN
+			          (SELECT id FROM assignments WHERE service_id = ?2)))`,
+		officerID, serviceID, except).Scan(&told)
+	return told, err
+}
