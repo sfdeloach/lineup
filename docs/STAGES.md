@@ -12,11 +12,19 @@ This is the overall plan Lineup follows, from describing the problem to handing 
   1. People and roles as data: done (commits 7421e28, dfabf44).
   2. The scheduler: done (commit 826111f and the code commit after it). Scheduled publish, reminder, freeze and deadline summary, viewer lineups, catch-up with in-app alerts, settings and the pause switch (CLI commands at first).
   3. Release and claim with standby, including its officer pages (claim, standby sign-up and withdraw, the after-deadline prompt to phone the day-of lead): done (commit c41fa27 and the code commit after it). The CRC-2 stopwatch test on three officers' phones is still to run.
-  4. Admin screens, as two or three features: people and roles (officers, staff, grants, day-of lead); base rosters and the calendar; lineup overrides and settings. They stay loopback-only until Stage 7. The first one sets the shared UI conventions: layout, form patterns, how HTMX is bundled, and an accessibility baseline (NFR-2).
+  4. Admin screens: people and roles (officers, staff, grants, day-of lead), then base rosters and the calendar. The lineup override and settings screens are feature 8. They stay loopback-only until Stage 7. The first one sets the shared UI conventions: layout, form patterns, how HTMX is bundled, and an accessibility baseline (NFR-2).
      - People and roles: done. It added the audit log (ACC-8), deactivating an officer (OFF-3), the officer export (OFF-10) and the conventions in [`ADMIN-UI.md`](ADMIN-UI.md). Plain HTML forms for now; HTMX waits for a screen that needs it.
+     - Base rosters and the calendar: done (stage6-05: the docs commit recording these decisions and the code commit after it). Team roster and RE home position screens (OFF-5), the calendar rule with Ligonier Sunday and single-date changes (CAL-1 to CAL-4, CAL-9), draft lineups generated from the calendar 14 days ahead, and moving or cancelling a published service (CAL-5).
+  5. Standing unavailability (OFF-7, OFF-8, GEN-2). It comes before evening services, which skip unavailable REs (EVE-3).
+  6. Evening services, part 1: the preacher and the TEs present, the rotation order, generating and publishing (EVE-1 to EVE-6, EVE-10, EVE-11, EVE-13, GEN-5).
+  7. Evening services, part 2: changes after publishing, the evening release tier, deacon overrides and the deacon's own evening view (EVE-7 to EVE-9, EVE-12, CRC-4 evening, ACC-2).
+  8. Lineup overrides, settings, the pause switch and acknowledging alerts (GEN-6, STB-7, CRC-12), with in-app alerts for failed messages (NOT-9) and alert emails. It comes after evening services, so overrides cover both formats.
+  9. Guides and paper: written position guides the administrator can edit (GEN-9), a printable final lineup (DAY-4) and the fallback packet (NFR-13).
+
+  Five or six sessions remain before Stage 7 (decided 2026-11-29), plus the CRC-2 stopwatch test on three officers' phones.
 
   Each feature includes the pages it needs. The day-of check-in view (DAY-2, DAY-3), the lead's standby list (STB-6, STB-7) and the officer's claim-from-the-lineup page (CRC-9) wait for sign-in in Stage 7 (decided 2026-11-29).
-- **Stage 7** (hardening): not started. Sign-in, sessions, CSRF and the role × action test (ACC-1) wrap the admin screens built in Stage 6, then secrets, backups with a tested restore, logging and updates.
+- **Stage 7** (hardening): not started. Sign-in, sessions, CSRF and the role × action test (ACC-1) wrap the admin screens built in Stage 6, then secrets, backups with a tested restore, logging and updates. It also takes the records and monitoring that depend on the real server (decided 2026-11-29): deleting lineups 30 days after the service (REC-2) and departed officers' contact details (REC-3), with backups kept 30 days or less so the deletions take effect (NFR-3); the outside heartbeat (NFR-10); and bounce reports from SES (NOT-9).
 - **Stage 8** (running it long term and handoff): not started. The runbook (NFR-11) is written against the real admin screens.
 
 ## 1. Describe the current process (problem only, no solutions yet)
