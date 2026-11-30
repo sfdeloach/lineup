@@ -7,8 +7,8 @@ Thank you. The position is yours, and you're confirmed:
 
   {{.When}} ({{.ServiceName}})
   Position: {{.PositionName}} ({{.Position.Code}})
-  Trays: {{.Trays}}
-
+{{if .Position.HasTrays}}  Trays: {{.Trays}}
+{{end}}
 Your position guide has your trays, sections and steps:
 {{.GuideURL}}
 

@@ -35,7 +35,7 @@ var adminPages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"admin", "officers", "officer", "deactivate", "staff-list", "staff", "roles", "leads", "audit",
 		"rosters", "homes", "calendar", "occasion", "ligonier", "calendar-confirm",
-		"unavailability", "unavailable", "unavailable-confirm"} {
+		"unavailability", "unavailable", "unavailable-confirm", "evening-list", "evening", "rotation"} {
 		m[name] = template.Must(template.New("").Funcs(adminFuncs).ParseFS(templateFS,
 			"templates/layout.html", "templates/admin-parts.html", "templates/"+name+".html"))
 	}
@@ -122,6 +122,9 @@ var done = map[string]string{
 	"ligonier-saved":      "Ligonier Sunday saved.",
 	"unavail-added":       "Unavailability added. His positions in the services it covers are open, and he is told of any he had been sent.",
 	"unavail-removed":     "Unavailability removed. He is back in draft lineups where his place was still open. Published lineups are unchanged.",
+	"evening-saved":       "Preacher and pastors saved. Any draft lineup has its elders picked again.",
+	"evening-published":   "Preacher and pastors saved. The held lineup is now published, and the elders picked have been sent their positions.",
+	"rotation-saved":      "Rotation order saved. Draft evening lineups have their elders picked again.",
 }
 
 func (s *Server) page(r *http.Request, title, section string) Page {
@@ -424,6 +427,12 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	r("GET /admin/unavailability/new", s.unavailNew)
 	r("POST /admin/unavailability", s.unavailCreate)
 	r("POST /admin/unavailability/{id}/remove", s.unavailRemove)
+
+	r("GET /admin/evening", s.eveningList)
+	r("GET /admin/evening/order", s.rotationShow)
+	r("POST /admin/evening/order", s.rotationSave)
+	r("GET /admin/evening/{key}", s.eveningShow)
+	r("POST /admin/evening/{key}", s.eveningSave)
 }
 
 type navItem struct {

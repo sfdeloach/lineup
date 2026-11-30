@@ -94,6 +94,7 @@ func PreviewUnavailable(ctx context.Context, q settings.Querier, e unavail.Entry
 // caller's transaction (OFF-8, GEN-2):
 //
 //   - his positions in draft lineups it covers open; nobody had been told;
+//     draft evening lineups are picked again from the rotation (EVE-3);
 //   - his positions in published lineups are released through the normal
 //     process, as when an officer is deactivated: offered in tiers before
 //     the deadline, sent to the administrators and the day-of lead after
@@ -147,6 +148,13 @@ func ApplyUnavailable(ctx context.Context, tx *sql.Tx, e unavail.Entry, actor st
 			return u, err
 		}
 		u.Links += n
+	}
+	// Evening drafts are picked again: the next man in the rotation order
+	// takes the place he left open, and he keeps his place (EVE-3).
+	if e.Evening {
+		if _, err := RepickEveningDrafts(ctx, tx, e.From, e.To, actor, now); err != nil {
+			return u, err
+		}
 	}
 	if len(told) > 0 || len(left) > 0 {
 		if u.Told, err = notice.EnqueueUnavailable(ctx, tx, e.ID, e.OfficerID, e.Dates(), e.Services(), told, left, now); err != nil {
@@ -206,6 +214,13 @@ func RestoreUnavailable(ctx context.Context, tx *sql.Tx, e unavail.Entry, actor 
 		}
 		for _, c := range codes {
 			out = append(out, Restored{Service: s, Position: c})
+		}
+	}
+	// Evening drafts are picked again from the rotation order, so he
+	// comes back if his place is still among those picked (EVE-3).
+	if e.Evening {
+		if _, err := RepickEveningDrafts(ctx, tx, e.From, e.To, actor, now); err != nil {
+			return out, err
 		}
 	}
 	return out, nil

@@ -1,0 +1,17 @@
+{{define "evening-missing.subject"}}Action needed: preacher and pastors for Communion {{.ShortDate}} evening{{end}}
+
+{{define "evening-missing.text"}}
+{{.To.Name}},
+
+The preacher and the pastors present haven't been entered for the
+evening Communion service on {{.When}}.
+
+Until they are, the lineup can't be drawn up: Lineup needs them to work
+out how many ruling elders to pick from the rotation.
+
+Enter them on the Evening screen in Lineup:
+  {{.EnterURL}}
+
+If they aren't entered by {{.HoldWhen}}, the lineup will be held back
+instead of being published. It is published as soon as they are entered.
+{{end}}

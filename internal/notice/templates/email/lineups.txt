@@ -1,4 +1,7 @@
 {{/* Shared parts of a day's lineup notices. Names only (ACC-7). */}}
-{{define "lineup.rows.text"}}
-{{range .Rows}}  {{printf "%-4s" .Code}} {{printf "%-12s" .Position}} {{if .Name}}{{printf "%-20s" .Name}}{{else}}{{printf "%-20s" "—"}}{{end}} {{.Status}}
+{{define "lineup.rows.text"}}{{if .Evening}}
+  Preacher: {{if .Preacher}}{{.Preacher}}{{else}}not entered yet{{end}}
+  Deacon assistants: Arranged by the on-duty deacon team.
+{{end}}
+{{range .Rows}}  {{printf "%-4s" .Code}} {{.Padded}} {{if .Name}}{{printf "%-20s" .Name}}{{else}}{{printf "%-20s" "—"}}{{end}} {{.Status}}
 {{end}}{{end}}

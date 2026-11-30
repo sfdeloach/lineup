@@ -1,0 +1,28 @@
+{{define "content"}}
+<p class="back"><a href="/admin/evening">Evening services</a></p>
+<h1>Evening rotation order</h1>
+{{template "status" .}}
+<p>Elders are picked for each evening service from the top of this list, skipping anyone unavailable; he keeps his place. When the service starts, the elders serving move to the bottom. A new elder joins at the bottom.</p>
+<p>To move someone, change his place and save. He takes that place and the others close up around him. Draft evening lineups are picked again; published ones aren't changed.</p>
+{{if .Rows}}
+<form method="post" action="/admin/evening/order" novalidate>
+  {{template "csrf" .}}
+  <table class="stack rotation">
+    <caption>{{len .Rows}} elders{{if .Next}}; next evening service {{.Next}}{{end}}</caption>
+    <thead><tr><th scope="col">Elder</th><th scope="col">Place</th><th scope="col">Next evening</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <th scope="row" data-label="Elder">{{.Member.Place}}. {{.Member.Name}}</th>
+        <td data-label="Place">{{template "input" .Place}}</td>
+        <td data-label="Next evening">{{if .Next}}{{.Next}}{{else}}—{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  <button type="submit" class="button confirm">Save order</button>
+</form>
+{{else}}
+<p>There are no active ruling elders yet. Add them on the <a href="/admin/officers">officers</a> screen.</p>
+{{end}}
+{{end}}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/evening"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
@@ -15,9 +16,6 @@ import (
 var (
 	// ErrNotDraft is returned when publishing a service that isn't a draft.
 	ErrNotDraft = errors.New("flow: service is not a draft")
-	// ErrNotMorning is returned when publishing a service that isn't a
-	// morning service: evening lineups aren't built yet (GEN-5).
-	ErrNotMorning = errors.New("flow: only morning services can be published yet")
 )
 
 // Publish publishes every service on a date and queues each assigned
@@ -63,15 +61,29 @@ func Publish(ctx context.Context, d *sql.DB, day string, now time.Time) (int, er
 
 // PublishService publishes one draft service inside the caller's
 // transaction and queues each assigned man's notice (NOT-1). It returns
-// the number of notices queued. Positions already open go through the
+// the number of notices queued. An evening service must have its
+// preacher and TEs entered (ErrNotEntered), and its REs are picked again
+// first (EVE-3); TEs are confirmed and get no notice. Positions already
+// open go through the
 // same release order (CRC-10); their standby tier waits its full time,
 // so men answering the standby invitation get the first offer.
 func PublishService(ctx context.Context, tx *sql.Tx, s lineup.Service, now time.Time) (int, error) {
 	if s.Status != lineup.Draft {
 		return 0, fmt.Errorf("%w: %s service %d is %s", ErrNotDraft, s.Date, s.ServiceNo, s.Status)
 	}
-	if s.Format != "morning" {
-		return 0, fmt.Errorf("%w: %s %s service %d", ErrNotMorning, s.Date, s.Format, s.ServiceNo)
+	if s.Format == "evening" {
+		// GEN-5: never without the preacher and TEs. The REs are picked
+		// once more, from the order and unavailability as they now stand.
+		ok, err := evening.Entered(ctx, tx, s.Occasion)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, fmt.Errorf("%w: %s evening", ErrNotEntered, s.Date)
+		}
+		if _, err := repick(ctx, tx, s, lineup.ActorSystem, now); err != nil {
+			return 0, err
+		}
 	}
 	res, err := tx.ExecContext(ctx,
 		`UPDATE services SET status = 'published' WHERE id = ? AND status = 'draft'`, s.ID)

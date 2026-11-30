@@ -7,8 +7,8 @@ You are scheduled to serve Communion:
 
   {{.When}} ({{.ServiceName}})
   Position: {{.PositionName}} ({{.Position.Code}})
-  Trays:    {{.Trays}}
-
+{{if .Position.HasTrays}}  Trays:    {{.Trays}}
+{{end}}
 Please confirm that you will serve:
   {{.ConfirmURL}}
 

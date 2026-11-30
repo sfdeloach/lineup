@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>Evening services</h1>
+{{template "status" .}}
+<p>For each evening service, enter who preaches and which pastors will be there. The pastors who aren't preaching serve Lakeside; elders are picked from the <a href="/admin/evening/order">rotation order</a> for the rest. Deacon assistants are arranged by the on-duty deacon team.</p>
+<p class="actions"><a class="button-link" href="/admin/evening/order">Rotation order</a></p>
+{{if .Rows}}
+<table class="stack">
+  <caption>Evening services in the next 12 months</caption>
+  <thead><tr><th scope="col">Service</th><th scope="col">Preacher</th><th scope="col">Pastors present</th><th scope="col">Serving</th><th scope="col">State</th></tr></thead>
+  <tbody>
+  {{range .Rows}}
+    <tr>
+      <th scope="row" data-label="Service"><a href="/admin/evening/{{.Key}}">{{.When}}</a></th>
+      <td data-label="Preacher">{{if .Entered}}{{.Preacher}}{{else}}Not entered{{end}}</td>
+      <td data-label="Pastors present">{{if .Entered}}{{.TEs}}{{else}}—{{end}}</td>
+      <td data-label="Serving">{{if .Entered}}{{.Spots}}{{else}}—{{end}}</td>
+      <td data-label="State"><strong>{{.State}}.</strong> {{.Note}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<p>There are no evening services in the next 12 months. Add one on the <a href="/admin/calendar">calendar</a>.</p>
+{{end}}
+{{end}}

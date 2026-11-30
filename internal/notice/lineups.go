@@ -10,6 +10,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/dayof"
+	"github.com/sfdeloach/lineup/internal/evening"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
@@ -27,6 +28,9 @@ type Lineup struct {
 	Lead        string
 	NoLead      bool // no active day-of lead (DAY-1)
 
+	Evening  bool   // an evening service: deacon assistants are arranged by the team (EVE-11)
+	Preacher string // evening: the preacher, "a guest preacher", or "" if not entered
+
 	Standby       []string // standby volunteers' names, in sign-up order (STB-6)
 	StandbyTarget int      // how many the service should have (STB-4)
 }
@@ -35,8 +39,11 @@ type Lineup struct {
 // than its target (STB-4).
 func (l Lineup) BelowTarget() bool { return len(l.Standby) < l.StandbyTarget }
 
-// Name is e.g. "1st service, 9:30 am".
+// Name is e.g. "1st service, 9:30 am" or "Evening service, 6:00 pm".
 func (l Lineup) Name() string {
+	if l.Service.Format == "evening" {
+		return "Evening service, " + l.StartsAt.Format("3:04 pm")
+	}
 	return Notice{Service: l.Service}.ServiceName() + ", " + l.StartsAt.Format("3:04 pm")
 }
 
@@ -46,6 +53,15 @@ type Row struct {
 	Position string // "Lakeside 3"
 	Name     string // "" when open
 	Status   string // "Confirmed", "Unconfirmed", "Open"
+	Wide     bool   // an evening position: its name is longer
+}
+
+// Padded is the position name padded to line up a plain-text table.
+func (r Row) Padded() string {
+	if r.Wide {
+		return fmt.Sprintf("%-17s", r.Position)
+	}
+	return fmt.Sprintf("%-12s", r.Position)
 }
 
 // DateName is e.g. "Sunday, January 3, 2027".
@@ -138,13 +154,22 @@ func dayLineup(ctx context.Context, tx *sql.Tx, s lineup.Service) (Lineup, error
 	if err != nil {
 		return Lineup{}, err
 	}
-	l := Lineup{Service: s, StartsAt: starts}
+	l := Lineup{Service: s, StartsAt: starts, Evening: s.Format == "evening"}
+	if l.Evening {
+		e, err := evening.Get(ctx, tx, s.Occasion)
+		switch {
+		case err == nil:
+			l.Preacher = e.Preacher()
+		case !errors.Is(err, evening.ErrNotEntered):
+			return l, err
+		}
+	}
 	as, err := lineup.Assignments(ctx, tx, s.ID)
 	if err != nil {
 		return l, err
 	}
 	for _, a := range as {
-		r := Row{Code: a.Position.Code, Position: fmt.Sprintf("%s %d", a.Position.SideName(), a.Position.Number), Name: a.Name}
+		r := Row{Code: a.Position.Code, Position: a.Position.Name(), Name: a.Name, Wide: a.Position.Spot != ""}
 		switch a.State {
 		case lineup.Confirmed:
 			r.Status = "Confirmed"

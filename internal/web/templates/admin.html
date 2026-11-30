@@ -42,6 +42,8 @@
   <p class="meta">Team {{.Service.DeaconTeam}} · {{.Service.Status}}{{if .Service.Frozen}} · frozen{{end}} ·
     {{.Confirmed}} confirmed, {{.Unconfirmed}} unconfirmed, {{.Open}} open</p>
   {{if .Next}}<p class="meta">Next: {{.Next.Kind}}, {{.NextDue}}</p>{{end}}
+  {{if .Evening}}<p class="meta">Preacher: {{if .Preacher}}{{.Preacher}}{{else}}<a href="/admin/evening/{{.Service.Occasion}}">not entered yet</a>{{end}} ·
+    Deacon assistants: Arranged by the on-duty deacon team</p>{{end}}
   <h3>Standby ({{len .Standby}} of {{.StandbyTarget}} wanted)</h3>
   {{if .Standby}}<ol class="standby">
   {{range .Standby}}<li>{{.Officer.Name}}{{if .Officer.Mobile}} · <a href="{{$.Tel .Officer.Mobile}}">Call {{.Officer.Mobile}}</a>{{end}}</li>
@@ -49,15 +51,15 @@
   {{if .Offers}}<h3>Being offered</h3>
   <ul>{{range .Offers}}<li>{{.Code}}: tier {{.Tier}}{{if .Next}}, next tier {{.Next}}{{else if .Note}} ({{.Note}}){{end}}</li>{{end}}</ul>{{end}}
   <table class="lineup">
-    <thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th><th scope="col">Trays</th><th scope="col">Changed</th></tr></thead>
+    <thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th>{{if not .Evening}}<th scope="col">Trays</th>{{end}}<th scope="col">Changed</th></tr></thead>
     <tbody>
     {{$svc := .}}
     {{range .Assignments}}
       <tr class="state-{{.State}}">
-        <td>{{.Position.Code}}</td>
+        <td>{{if $svc.Evening}}{{.Position.Name}} ({{.Position.Code}}){{else}}{{.Position.Code}}{{end}}</td>
         <td>{{if .Name}}{{.Name}}{{else if $svc.AwayName .ID}}— ({{$svc.AwayName .ID}} unavailable){{else}}—{{end}}</td>
         <td>{{if eq .State "assigned"}}Unconfirmed{{else if eq .State "confirmed"}}Confirmed{{else if eq .State "open"}}Open{{else}}Cancelled{{end}}</td>
-        <td>{{.Position.Bread}}B / {{.Position.Wine}}W</td>
+        {{if not $svc.Evening}}<td>{{.Position.Bread}}B / {{.Position.Wine}}W</td>{{end}}
         <td class="small">{{.UpdatedAt}} by {{.UpdatedBy}}</td>
       </tr>
     {{end}}

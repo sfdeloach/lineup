@@ -40,10 +40,10 @@ func Prepare(d *sql.DB) func(ctx context.Context, now time.Time) error {
 
 // Generate makes the draft lineups for every calendar occasion from
 // today to generate_days ahead that has none yet, each from the base
-// roster as it stands (GEN-1, CAL-1, CAL-3). Lineups are made this late
-// so a roster change applies to every service not yet generated. Only
-// morning-format occasions are generated until evening lineups are built
-// (GEN-5). It returns the services made.
+// roster as it stands (GEN-1, CAL-1, CAL-3), or for an evening occasion
+// from the preacher and TEs entered and the rotation order (EVE-2,
+// EVE-3). Lineups are made this late so a roster change applies to every
+// service not yet generated. It returns the services made.
 func Generate(ctx context.Context, d *sql.DB, now time.Time) ([]lineup.Service, error) {
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
@@ -98,6 +98,13 @@ func generateOccasion(ctx context.Context, tx *sql.Tx, o calendar.Occasion, now 
 	if !now.Before(starts) {
 		return nil, nil // started already; nothing to serve
 	}
+	if o.Format == calendar.Evening {
+		ss, err := generateEvening(ctx, tx, o, date, now)
+		if err != nil {
+			return nil, err
+		}
+		return ss, stampCreated(ctx, tx, ss, now)
+	}
 	ss, err := lineup.GenerateMorningTx(ctx, tx, date, o.Times, o.Key)
 	if errors.Is(err, lineup.ErrServiceExists) {
 		_, err = alert.Raise(ctx, tx, "generate:"+o.Key+":"+o.Date, alert.Generate,
@@ -108,16 +115,21 @@ func generateOccasion(ctx context.Context, tx *sql.Tx, o calendar.Occasion, now 
 	if err != nil {
 		return nil, err
 	}
-	// Made now by the scheduler's clock, so a job already due when the
-	// service appears isn't reported as running late.
+	return ss, stampCreated(ctx, tx, ss, now)
+}
+
+// stampCreated records services as made now by the scheduler's clock,
+// so a job already due when the service appears isn't reported as
+// running late.
+func stampCreated(ctx context.Context, tx *sql.Tx, ss []lineup.Service, now time.Time) error {
 	at := now.UTC().Format("2006-01-02T15:04:05Z")
 	for i := range ss {
 		if _, err := tx.ExecContext(ctx, `UPDATE services SET created_at = ? WHERE id = ?`, at, ss[i].ID); err != nil {
-			return nil, err
+			return err
 		}
 		ss[i].CreatedAt = at
 	}
-	return ss, nil
+	return nil
 }
 
 var (

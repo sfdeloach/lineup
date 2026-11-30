@@ -78,8 +78,9 @@ func TestEffectiveChangesSurvive(t *testing.T) {
 		if jan := m["2027-01-morning"]; jan.Source != calendar.ByRule || !jan.Generated() {
 			t.Errorf("January morning: %+v", jan)
 		}
-		if ev := m["2027-01-evening"]; ev.Generated() {
-			t.Error("evening occasions are not generated yet")
+		// CAL-1: evening occasions are generated too (EVE-1).
+		if ev := m["2027-01-evening"]; !ev.Generated() {
+			t.Error("evening occasion not generated")
 		}
 	}
 

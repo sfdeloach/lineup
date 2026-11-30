@@ -391,6 +391,9 @@ func describe(s lineup.Service) string {
 	if err != nil {
 		return s.Date
 	}
+	if s.Format == "evening" {
+		return d.Format("Mon Jan 2, 2006") + ", evening service"
+	}
 	return fmt.Sprintf("%s, %s service %d", d.Format("Mon Jan 2, 2006"), s.Format, s.ServiceNo)
 }
 

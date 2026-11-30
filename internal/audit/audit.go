@@ -23,6 +23,8 @@ const (
 	Setting   = "setting"
 	Roster    = "roster"   // a base roster or an RE's home position (OFF-5)
 	Calendar  = "calendar" // Ligonier Sunday or a single-date change (CAL-3, CAL-4)
+	Evening   = "evening"  // an evening service's preacher and TEs present (EVE-1)
+	Rotation  = "rotation" // the evening rotation order (EVE-5, EVE-10)
 )
 
 const stamp = "2006-01-02T15:04:05Z"

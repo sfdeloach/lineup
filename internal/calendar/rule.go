@@ -64,9 +64,9 @@ type Occasion struct {
 // Services is the number of services on the occasion.
 func (o Occasion) Services() int { return len(o.Times) }
 
-// Generated reports whether Lineup builds lineups for the occasion yet:
-// morning-format ones only, until evening lineups are built (GEN-5).
-func (o Occasion) Generated() bool { return o.Format == Morning && o.Source != Cancelled }
+// Generated reports whether Lineup builds lineups for the occasion: every
+// one that isn't cancelled, morning and evening format (CAL-1).
+func (o Occasion) Generated() bool { return o.Source != Cancelled }
 
 // Name is how the occasion is described, such as "Communion Sunday
 // morning" or "Maundy Thursday".

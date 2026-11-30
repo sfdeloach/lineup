@@ -115,8 +115,6 @@ func (s *Server) calendarView(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case o.Source == calendar.Cancelled:
 			row.Lineup = "None: cancelled"
-		case o.Format == calendar.Evening:
-			row.Lineup = "Evening lineups aren't built yet"
 		default:
 			ss, err := lineup.ForOccasion(ctx, s.DB, o.Key)
 			if err != nil {

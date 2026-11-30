@@ -61,14 +61,17 @@ func holder(t *testing.T, d *sql.DB, s lineup.Service, code string) string {
 
 // GEN-1, CAL-1, CAL-6: a morning lineup is generated generate_days (14)
 // before its service and not before, for its month's team. Evening
-// occasions aren't generated yet (GEN-5). Generating again makes nothing.
+// occasions are generated in the same window (CAL-1). Generating again
+// makes nothing.
 func TestGenerateWindow(t *testing.T) {
 	d := dbtest.Seeded(t)
 	// Sunday Dec 20, 2026 is the 3rd Sunday (evening); Jan 3, 2027 is 14 days on.
-	if ss := generateAt(t, d, eastern("2026-12-19 23:59")); len(ss) != 0 {
-		t.Fatalf("15 days before: generated %+v", ss)
+	ss := generateAt(t, d, eastern("2026-12-19 23:59"))
+	if len(ss) != 1 || ss[0].Format != "evening" || ss[0].Date != "2026-12-20" || ss[0].Occasion != "2026-12-evening" ||
+		ss[0].StartTime != "18:00" || ss[0].DeaconTeam != "B" {
+		t.Fatalf("15 days before Jan 3: generated %+v, want only the Dec 20 evening", ss)
 	}
-	ss := generateAt(t, d, eastern("2026-12-20 00:01"))
+	ss = generateAt(t, d, eastern("2026-12-20 00:01"))
 	if len(ss) != 2 {
 		t.Fatalf("14 days before: generated %d services, want 2", len(ss))
 	}
@@ -83,10 +86,6 @@ func TestGenerateWindow(t *testing.T) {
 	}
 	if again := generateAt(t, d, eastern("2026-12-21 09:00")); len(again) != 0 {
 		t.Errorf("generated again: %+v", again)
-	}
-	evening, err := lineup.Services(context.Background(), d, "2026-12-20")
-	if err != nil || len(evening) != 0 {
-		t.Errorf("evening services generated: %+v %v", evening, err)
 	}
 }
 

@@ -61,7 +61,7 @@ nav.admin a[aria-current="page"], ul.filters a[aria-current="page"] { font-weigh
 .hint { margin: 0 0 0.35rem; color: var(--muted); }
 .error { margin: 0 0 0.35rem; color: var(--warn); }
 .field input[type="text"], .field input[type="email"], .field input[type="tel"],
-.field input[type="date"], .field input[type="time"], .field select {
+.field input[type="date"], .field input[type="time"], .field input[type="number"], .field select {
   display: block; width: 100%; max-width: 28rem; min-height: 2.75rem; padding: 0.4rem 0.6rem;
   font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--muted); border-radius: 4px; }
 .field [aria-invalid="true"] { border-color: var(--warn); }

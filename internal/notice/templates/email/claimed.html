@@ -7,8 +7,8 @@
 <table role="presentation" style="font-size:18px;border-collapse:collapse;margin:0 0 16px">
 <tr><td style="padding:4px 16px 4px 0"><strong>When</strong></td><td>{{.When}} ({{.ServiceName}})</td></tr>
 <tr><td style="padding:4px 16px 4px 0"><strong>Position</strong></td><td>{{.PositionName}} ({{.Position.Code}})</td></tr>
-<tr><td style="padding:4px 16px 4px 0"><strong>Trays</strong></td><td>{{.Trays}}</td></tr>
-</table>
+{{if .Position.HasTrays}}<tr><td style="padding:4px 16px 4px 0"><strong>Trays</strong></td><td>{{.Trays}}</td></tr>
+{{end}}</table>
 <p><a href="{{.GuideURL}}">Your position guide</a> has your trays, sections and steps.</p>
 <p style="margin:16px 0 8px"><a href="{{.ReleaseURL}}" style="display:inline-block;padding:14px 28px;background:#ffffff;color:#8a1c1c;text-decoration:none;border:2px solid #8a1c1c;border-radius:6px;font-size:20px">I can't serve after all</a></p>
 <p style="font-size:16px;color:#444">The button opens a page with one more button. Nothing changes until you press it.</p>

@@ -1,4 +1,6 @@
-{{define "lineup.rows.html"}}<table style="font-size:16px;border-collapse:collapse;margin:0 0 16px">
+{{define "lineup.rows.html"}}{{if .Evening}}<p style="margin:0 0 8px">Preacher: {{if .Preacher}}{{.Preacher}}{{else}}not entered yet{{end}}</p>
+<p style="margin:0 0 8px">Deacon assistants: Arranged by the on-duty deacon team.</p>
+{{end}}<table style="font-size:16px;border-collapse:collapse;margin:0 0 16px">
 <thead><tr><th scope="col" style="text-align:left;padding:4px 12px 4px 0">Position</th><th scope="col" style="text-align:left;padding:4px 12px 4px 0">Officer</th><th scope="col" style="text-align:left;padding:4px 0">Status</th></tr></thead>
 <tbody>
 {{range .Rows}}<tr><td style="padding:2px 12px 2px 0">{{.Position}} ({{.Code}})</td><td style="padding:2px 12px 2px 0">{{if .Name}}{{.Name}}{{else}}—{{end}}</td><td style="padding:2px 0">{{.Status}}</td></tr>

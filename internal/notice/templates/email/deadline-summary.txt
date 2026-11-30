@@ -11,7 +11,7 @@ The lineup is now frozen. Here is what still needs attention.
 {{range .Open}}    {{printf "%-4s" .Code}} {{.Position}}
 {{end}}{{else}}  Open: none
 {{end}}{{if .Unconfirmed}}  Unconfirmed ({{len .Unconfirmed}}):
-{{range .Unconfirmed}}    {{printf "%-4s" .Code}} {{printf "%-12s" .Position}} {{.Name}}
+{{range .Unconfirmed}}    {{printf "%-4s" .Code}} {{.Padded}} {{.Name}}
 {{end}}{{else}}  Unconfirmed: none
 {{end}}{{if .BelowTarget}}  Standby: BELOW TARGET, {{len .Standby}} of {{.StandbyTarget}}{{if .Standby}} ({{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}){{end}}.
 {{else}}  Standby: {{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}

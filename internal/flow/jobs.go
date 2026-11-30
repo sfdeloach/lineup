@@ -28,7 +28,8 @@ func Jobs() map[string]scheduler.Run {
 }
 
 // publishJob publishes a service automatically (GEN-4). A service
-// already published by hand is left as it is. Once every service on the
+// already published by hand is left as it is. An evening service with
+// nothing entered is held back, with an alert (GEN-5). Once every service on the
 // date is done, viewers get the day's lineup (NOT-11).
 func publishJob(ctx context.Context, tx *sql.Tx, j scheduler.Job, now time.Time) (string, error) {
 	s, err := lineup.GetService(ctx, tx, j.Service.ID)
@@ -38,6 +39,9 @@ func publishJob(ctx context.Context, tx *sql.Tx, j scheduler.Job, now time.Time)
 	var notes []string
 	if s.Status == lineup.Published {
 		notes = append(notes, "already published")
+	} else if held, err := holdEvening(ctx, tx, s, now); err != nil || held {
+		// GEN-5: held back; entering the preacher and TEs publishes it.
+		return "held: the preacher and TEs present aren't entered", err
 	} else {
 		n, err := PublishService(ctx, tx, s, now)
 		if err != nil {
@@ -88,6 +92,11 @@ func deadlineJob(ctx context.Context, tx *sql.Tx, j scheduler.Job, now time.Time
 	}
 	var notes []string
 	switch {
+	case s.Format == "evening" && s.Status == lineup.Draft:
+		// Held for want of the preacher and TEs (GEN-5): nothing to freeze
+		// or report yet. Entering them publishes and freezes it, and sends
+		// the frozen lineup then (EnterEvening).
+		return "held: not published; not frozen", nil
 	case s.Status != lineup.Published:
 		notes = append(notes, "not published; not frozen")
 	case s.Frozen():
@@ -161,7 +170,10 @@ func joinNotes(notes []string, more string) string {
 // Sweep returns what the scheduler does on every tick after its jobs:
 // open positions whose next tier is due are offered to it (CRC-3 to
 // CRC-6), audit entries older than the audit_months setting are deleted
-// (ACC-8), and unavailability that has ended is deleted (OFF-7).
+// (ACC-8), evening services not entered are reminded (GEN-5), the REs
+// who served in evening services that have started move to the back of
+// the rotation order (EVE-4), and unavailability that has ended is
+// deleted (OFF-7).
 func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 	return func(ctx context.Context, now time.Time) error {
 		if _, err := offer.Sweep(ctx, d, now); err != nil {
@@ -172,6 +184,9 @@ func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 			return err
 		}
 		if _, err := audit.Prune(ctx, d, set.AuditMonths, now); err != nil {
+			return err
+		}
+		if err := eveningSweep(ctx, d, now); err != nil {
 			return err
 		}
 		_, err = unavail.Prune(ctx, d, now.In(lineup.Zone).Format(lineup.DateLayout))

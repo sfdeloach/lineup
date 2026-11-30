@@ -437,7 +437,7 @@ func UpcomingServices(ctx context.Context, q roster.Querier, fromDay string) ([]
 }
 
 const assignmentCols = `
-	SELECT a.id, a.service_id, p.id, p.format, p.code, p.side, coalesce(p.number, 0), p.bread, p.wine,
+	SELECT a.id, a.service_id, p.id, p.format, p.code, p.side, coalesce(p.number, 0), coalesce(p.spot, ''), p.bread, p.wine,
 	       coalesce(a.officer_id, 0), coalesce(o.name, ''), a.state, a.updated_at, a.updated_by
 	FROM assignments a
 	JOIN positions p ON p.id = a.position_id
@@ -446,7 +446,7 @@ const assignmentCols = `
 func scanAssignment(s interface{ Scan(...any) error }) (Assignment, error) {
 	var a Assignment
 	p := &a.Position
-	err := s.Scan(&a.ID, &a.ServiceID, &p.ID, &p.Format, &p.Code, &p.Side, &p.Number, &p.Bread, &p.Wine,
+	err := s.Scan(&a.ID, &a.ServiceID, &p.ID, &p.Format, &p.Code, &p.Side, &p.Number, &p.Spot, &p.Bread, &p.Wine,
 		&a.OfficerID, &a.Name, &a.State, &a.UpdatedAt, &a.UpdatedBy)
 	return a, err
 }

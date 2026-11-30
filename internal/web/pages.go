@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/sfdeloach/lineup/internal/alert"
+	"github.com/sfdeloach/lineup/internal/evening"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
@@ -52,6 +53,9 @@ type adminService struct {
 	StandbyTarget int              // STB-4
 	Offers        []adminOpening   // positions being offered (CRC-3 to CRC-6)
 	Away          map[int64]string // open positions whose base-roster man is unavailable (GEN-2), by assignment
+
+	Evening  bool   // an evening service (EVE-11)
+	Preacher string // evening: the preacher, "a guest preacher", or "" if not entered
 }
 
 // AwayName is the base-roster man unavailable for an open position, or "".
@@ -141,6 +145,16 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 				a.Unconfirmed++
 			case lineup.Open:
 				a.Open++
+			}
+		}
+		if a.Evening = sv.Format == "evening"; a.Evening {
+			e, err := evening.Get(ctx, s.DB, sv.Occasion)
+			switch {
+			case err == nil:
+				a.Preacher = e.Preacher()
+			case !errors.Is(err, evening.ErrNotEntered):
+				s.serverError(w, r, err)
+				return
 			}
 		}
 		if err := adminAway(r, s.DB, &a); err != nil {

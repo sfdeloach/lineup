@@ -7,8 +7,8 @@ A Communion position has opened. Can you serve?
 
   {{.When}} ({{.ServiceName}})
   Position: {{.PositionName}} ({{.Position.Code}})
-  Trays: {{.Trays}}
-
+{{if .Position.HasTrays}}  Trays: {{.Trays}}
+{{end}}
 The first officer to claim it gets it. Claim it here:
 {{.ClaimURL}}
 

@@ -96,7 +96,7 @@ func TestCalendarScreens(t *testing.T) {
 		t.Fatalf("calendar: %d", code)
 	}
 	contains(t, body, "January 2027 to December 2027", "Sun Jan 3, 2027", "Maundy Thursday", "By the rule",
-		"Evening lineups aren", "Ligonier Sunday 2027", "/admin/calendar/2027-01-morning")
+		"/admin/evening\">preacher and pastors entered", "Ligonier Sunday 2027", "/admin/calendar/2027-01-morning")
 	for _, p := range []string{"/admin/calendar", "/admin/calendar/2027-01-morning", "/admin/calendar/new",
 		"/admin/ligonier/2027"} {
 		if code, _ := f.get(t, p); code != http.StatusOK {

@@ -1,0 +1,12 @@
+{{define "evening-missing.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Preacher and pastors needed</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+<p>The preacher and the pastors present haven't been entered for the evening Communion service on <strong>{{.When}}</strong>.</p>
+<p>Until they are, the lineup can't be drawn up: Lineup needs them to work out how many ruling elders to pick from the rotation.</p>
+<p><a href="{{.EnterURL}}" style="display:inline-block;padding:14px 28px;background:#1d5c3a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:20px">Enter the preacher and pastors</a></p>
+<p>If they aren't entered by {{.HoldWhen}}, the lineup will be held back instead of being published. It is published as soon as they are entered.</p>
+</body>
+</html>
+{{end}}

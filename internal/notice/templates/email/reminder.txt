@@ -7,8 +7,8 @@ You are still scheduled to serve Communion, but haven't confirmed yet:
 
   {{.When}} ({{.ServiceName}})
   Position: {{.PositionName}} ({{.Position.Code}})
-  Trays:    {{.Trays}}
-
+{{if .Position.HasTrays}}  Trays:    {{.Trays}}
+{{end}}
 Please confirm by {{.DeadlineWhen}}:
   {{.ConfirmURL}}
 

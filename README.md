@@ -59,14 +59,14 @@ go run ./cmd/lineup serve                # web pages + email delivery
 ```
 
 You don't need `generate` in normal use. `serve` generates each
-morning-format service's draft lineup from the calendar on its own, 14
-days before the service (`generate_days`), from the base roster as it is
-then. The calendar is the rule (the 1st Sunday morning at 9:30 and
-11:00, the 3rd Sunday evening, and Maundy Thursday in the morning
-format) plus each year's Ligonier Sunday and any single-date changes.
-The default times are settings (`morning_times`, `evening_at`,
-`maundy_at`). Evening dates are shown, but evening lineups aren't built
-yet.
+service's draft lineup from the calendar on its own, 14 days before the
+service (`generate_days`): a morning-format one from the base roster as
+it is then, an evening one from the preacher and pastors entered and the
+rotation order (see Evening below). The calendar is the rule (the 1st
+Sunday morning at 9:30 and 11:00, the 3rd Sunday evening, and Maundy
+Thursday in the morning format) plus each year's Ligonier Sunday and
+any single-date changes. The default times are settings
+(`morning_times`, `evening_at`, `maundy_at`).
 
 The seed holds invented officers and base rosters, plus staff (people who
 aren't officers): one administrator and two viewers, held as role grants,
@@ -138,8 +138,25 @@ go run ./cmd/lineup alerts ack 1
     cancelled, each man serving or on standby is emailed that it was
     cancelled or moved, his links stop working, and a moved date's
     lineup is drawn up afresh from that month's roster.
+  - **Evening:** each evening service's preacher (a pastor, or a guest,
+    whose name isn't kept) and the pastors present, and the rotation
+    order of ruling elders. The pastors present, other than the
+    preacher, serve Lakeside (transept, side, center, as confirmed and
+    without emails); elders are picked from the top of the order for
+    the rest, Wayside first, skipping anyone unavailable, who keeps his
+    place. Deacon assistants are shown as arranged by the on-duty
+    deacon team. The draft is picked again whenever the entry, the
+    order or someone's unavailability changes, and once more at
+    publishing. Two days before publishing, if nothing is entered, each
+    administrator is emailed and alerted; at publishing the lineup is
+    held back, and entering it later publishes it at once. When the
+    service starts, the elders then serving move to the bottom of the
+    order. The order page sets anyone's place; a new elder joins at the
+    bottom, and a deactivated one keeps his place for when he returns.
+    Once published, the entry can't be changed yet.
   - **Audit log:** every change to people (including unavailability),
-    roles, leads, rosters, the calendar and settings,
+    roles, leads, rosters, the calendar, evening entries, the rotation
+    order and settings,
     kept 12 months (`audit_months`), with names but never contact
     details. `go run ./cmd/lineup audit` lists it too.
 
@@ -148,12 +165,13 @@ go run ./cmd/lineup alerts ack 1
 
 Publishing also emails a standby invitation to each officer who could
 stand by for a service he isn't serving in. Its link puts him on the
-standby list (up to 3 for a morning service), and his confirmation has a
-link to withdraw.
+standby list (up to 3 for a morning service, 2 for an evening one, which
+is for elders only), and his confirmation has a link to withdraw.
 
 When a man releases a position, it is offered by email, with a claim
 link, in tiers: first that service's standby men, then 24 hours later
-the on-duty deacons, then the off-duty deacons. Within 72 hours of the
+the on-duty deacons, then the off-duty deacons (for an evening service,
+every available elder not already serving). Within 72 hours of the
 service the waits shorten to 4 hours. The first to claim it gets it,
 confirmed, and later claimers see "filled". `serve` moves offers on to
 the next tier every minute. A position vacant at publishing goes through

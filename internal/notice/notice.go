@@ -95,6 +95,10 @@ type Notice struct {
 	Released     []Item // the positions he no longer holds
 	LeftStandby  []Item // the services he is no longer on standby for
 
+	// KindEveningMissing (GEN-5): when it will be held, and where to enter it.
+	HoldAt   time.Time
+	EnterURL string
+
 	Signups     []Signup // standby sign-up links (KindStandbyInvite)
 	WithdrawURL string   // KindStandbyJoined
 
@@ -112,8 +116,11 @@ func (n Notice) When() string { return n.StartsAt.Format("Monday, January 2, 200
 // ShortDate is e.g. "Sun Jan 3".
 func (n Notice) ShortDate() string { return n.StartsAt.Format("Mon Jan 2") }
 
-// ServiceName is e.g. "1st service".
+// ServiceName is e.g. "1st service" or "evening service".
 func (n Notice) ServiceName() string {
+	if n.Service.Format == "evening" {
+		return "evening service"
+	}
 	switch n.Service.ServiceNo {
 	case 1:
 		return "1st service"
@@ -123,10 +130,8 @@ func (n Notice) ServiceName() string {
 	return fmt.Sprintf("service %d", n.Service.ServiceNo)
 }
 
-// PositionName is e.g. "Lakeside 3".
-func (n Notice) PositionName() string {
-	return fmt.Sprintf("%s %d", n.Position.SideName(), n.Position.Number)
-}
+// PositionName is e.g. "Lakeside 3" or "Lakeside transept".
+func (n Notice) PositionName() string { return n.Position.Name() }
 
 // Trays is e.g. "1 bread, 2 wine".
 func (n Notice) Trays() string {
@@ -230,6 +235,8 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		return c.composeCancelled(ctx, tx, it, o, p)
 	case KindUnavailable:
 		return c.composeUnavailable(ctx, tx, it, o, p)
+	case KindEveningMissing:
+		return c.composeEveningMissing(ctx, tx, it, o, p)
 	}
 	return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 }

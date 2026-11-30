@@ -1,7 +1,7 @@
 {{define "content"}}
 <h1>Calendar</h1>
 {{template "status" .}}
-<p>Communion follows the rule: the 1st Sunday morning (both services), the 3rd Sunday evening, and Maundy Thursday in the morning format. Change any single date below; a change stays when the rule is worked out again. Morning lineups are generated from the base roster {{.GenerateDay}} days before each service.</p>
+<p>Communion follows the rule: the 1st Sunday morning (both services), the 3rd Sunday evening, and Maundy Thursday in the morning format. Change any single date below; a change stays when the rule is worked out again. Morning lineups are generated from the base roster {{.GenerateDay}} days before each service; evening ones at the same time, from the <a href="/admin/evening">preacher and pastors entered</a> and the rotation order.</p>
 <p class="actions">
   <a class="button-link" href="/admin/calendar/new">Add a service</a>
 </p>
