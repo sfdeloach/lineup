@@ -1,6 +1,7 @@
 // Package token issues and checks per-action link tokens (ACC-5).
 //
-// A token works for one officer, one assignment and one action. It is 16
+// A token works for one officer and one action: on one position
+// (confirm, release, claim) or, for standby, on one service. It is 16
 // random bytes written as 22 URL-safe characters, short enough for a
 // text message later (/a/<token>). Only its SHA-256 hash is stored.
 // Opening a link only looks a token up; it is used up when the action is
@@ -18,11 +19,26 @@ import (
 	"time"
 )
 
-// Actions a token can authorize.
+// Actions a token can authorize. Confirm, Release and Claim act on one
+// position; StandbyJoin and StandbyWithdraw on one service (STB-1, STB-2).
 const (
-	Confirm = "confirm"
-	Release = "release"
+	Confirm         = "confirm"
+	Release         = "release"
+	Claim           = "claim"
+	StandbyJoin     = "standby-join"
+	StandbyWithdraw = "standby-withdraw"
 )
+
+// OnPosition reports whether an action acts on one position, as opposed
+// to a whole service.
+func OnPosition(action string) bool {
+	return action == Confirm || action == Release || action == Claim
+}
+
+// OnService reports whether an action acts on a service's standby list.
+func OnService(action string) bool {
+	return action == StandbyJoin || action == StandbyWithdraw
+}
 
 // Length is the length of a token string.
 const Length = 22
@@ -39,11 +55,13 @@ var (
 // Token is a stored token. The token string itself is never stored.
 type Token struct {
 	ID           int64
-	AssignmentID int64
+	ServiceID    int64
+	AssignmentID int64 // 0 for a standby token
 	OfficerID    int64
 	Action       string
 	ExpiresAt    time.Time
 	Used         bool
+	UsedAt       time.Time // when it was used; zero if not
 	Revoked      bool
 }
 
@@ -58,25 +76,55 @@ func hash(s string) []byte {
 	return h[:]
 }
 
-// New issues a token for one officer, assignment and action, valid until
-// expires. It returns the token string to put in a link; only its hash is
-// kept.
+// New issues a token for one officer, position (assignment) and action
+// (Confirm, Release or Claim), valid until expires. It returns the token
+// string to put in a link; only its hash is kept.
 func New(ctx context.Context, q Querier, assignmentID, officerID int64, action string, expires time.Time) (string, error) {
-	if action != Confirm && action != Release {
-		return "", fmt.Errorf("token: unknown action %q", action)
+	if !OnPosition(action) {
+		return "", fmt.Errorf("token: %q is not an action on a position", action)
 	}
+	s, err := random()
+	if err != nil {
+		return "", err
+	}
+	res, err := q.ExecContext(ctx, `
+		INSERT INTO action_tokens (token_hash, service_id, assignment_id, officer_id, action, expires_at)
+		SELECT ?, service_id, id, ?, ?, ? FROM assignments WHERE id = ?`,
+		hash(s), officerID, action, expires.UTC().Format(stamp), assignmentID)
+	if err != nil {
+		return "", err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return "", fmt.Errorf("token: assignment %d not found", assignmentID)
+	}
+	return s, nil
+}
+
+// NewForService issues a standby token (StandbyJoin or StandbyWithdraw)
+// for one officer and service, valid until expires.
+func NewForService(ctx context.Context, q Querier, serviceID, officerID int64, action string, expires time.Time) (string, error) {
+	if !OnService(action) {
+		return "", fmt.Errorf("token: %q is not an action on a service", action)
+	}
+	s, err := random()
+	if err != nil {
+		return "", err
+	}
+	if _, err := q.ExecContext(ctx, `
+		INSERT INTO action_tokens (token_hash, service_id, officer_id, action, expires_at)
+		VALUES (?, ?, ?, ?, ?)`,
+		hash(s), serviceID, officerID, action, expires.UTC().Format(stamp)); err != nil {
+		return "", err
+	}
+	return s, nil
+}
+
+func random() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
-	s := base64.RawURLEncoding.EncodeToString(b[:])
-	if _, err := q.ExecContext(ctx, `
-		INSERT INTO action_tokens (token_hash, assignment_id, officer_id, action, expires_at)
-		VALUES (?, ?, ?, ?, ?)`,
-		hash(s), assignmentID, officerID, action, expires.UTC().Format(stamp)); err != nil {
-		return "", err
-	}
-	return s, nil
+	return base64.RawURLEncoding.EncodeToString(b[:]), nil
 }
 
 // wellFormed rejects anything that can't be a token before touching the
@@ -99,20 +147,27 @@ func Lookup(ctx context.Context, q Querier, s string, now time.Time) (Token, err
 	var t Token
 	var expires string
 	var used, revoked sql.NullString
+	var assignment sql.NullInt64
 	err := q.QueryRowContext(ctx, `
-		SELECT id, assignment_id, officer_id, action, expires_at, used_at, revoked_at
+		SELECT id, service_id, assignment_id, officer_id, action, expires_at, used_at, revoked_at
 		FROM action_tokens WHERE token_hash = ?`, hash(s)).
-		Scan(&t.ID, &t.AssignmentID, &t.OfficerID, &t.Action, &expires, &used, &revoked)
+		Scan(&t.ID, &t.ServiceID, &assignment, &t.OfficerID, &t.Action, &expires, &used, &revoked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Token{}, ErrInvalid
 	}
 	if err != nil {
 		return Token{}, err
 	}
+	t.AssignmentID = assignment.Int64
 	if t.ExpiresAt, err = time.Parse(stamp, expires); err != nil {
 		return Token{}, err
 	}
 	t.Used, t.Revoked = used.Valid, revoked.Valid
+	if used.Valid {
+		if t.UsedAt, err = time.Parse(stamp, used.String); err != nil {
+			return Token{}, err
+		}
+	}
 	switch {
 	case t.Revoked:
 		return t, ErrRevoked

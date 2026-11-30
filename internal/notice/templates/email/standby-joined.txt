@@ -1,0 +1,15 @@
+{{define "standby-joined.subject"}}On standby: {{.ServiceName}}, {{.ShortDate}}{{end}}
+
+{{define "standby-joined.text"}}
+{{.To.Name}},
+
+Thank you. You are on standby for Communion:
+
+  {{.When}} ({{.ServiceName}})
+
+If a position opens, you'll be among the first offered it, by email.
+Being on standby doesn't put you in a position.
+
+If you can't stand by after all, withdraw here:
+{{.WithdrawURL}}
+{{end}}

@@ -54,6 +54,9 @@ func (w *Worker) log() *slog.Logger {
 // until ctx is done.
 func (w *Worker) Run(ctx context.Context, interval time.Duration) error {
 	if err := w.Recover(ctx); err != nil {
+		if ctx.Err() != nil {
+			return nil // stopped before it began: not a failure
+		}
 		return err
 	}
 	t := time.NewTicker(interval)

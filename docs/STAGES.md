@@ -11,7 +11,7 @@ This is the overall plan Lineup follows, from describing the problem to handing 
 - **Stage 6** (small steps): in progress. Features, in order:
   1. People and roles as data: done (commits 7421e28, dfabf44).
   2. The scheduler: done (commit 826111f and the code commit after it). Scheduled publish, reminder, freeze and deadline summary, viewer lineups, catch-up with in-app alerts, settings and the pause switch (CLI commands at first).
-  3. Release and claim with standby, including its officer pages (claim, standby sign-up and withdraw, the after-deadline prompt to phone the day-of lead). Run the CRC-2 stopwatch test on officers' phones once these pages exist.
+  3. Release and claim with standby, including its officer pages (claim, standby sign-up and withdraw, the after-deadline prompt to phone the day-of lead): done (commit c41fa27 and the code commit after it). The CRC-2 stopwatch test on three officers' phones is still to run.
   4. Admin screens, as two or three features: people and roles (officers, staff, grants, day-of lead); base rosters and the calendar; lineup overrides and settings. They stay loopback-only until Stage 7. The first one sets the shared UI conventions: layout, form patterns, how HTMX is bundled, and an accessibility baseline (NFR-2).
 
   Each feature includes the pages it needs. The day-of check-in view (DAY-2, DAY-3), the lead's standby list (STB-6, STB-7) and the officer's claim-from-the-lineup page (CRC-9) wait for sign-in in Stage 7 (decided 2026-11-29).

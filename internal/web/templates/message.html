@@ -1,6 +1,10 @@
 {{define "content"}}
 <h1 class="{{.Tone}}">{{.Heading}}</h1>
 <p>{{.Body}}</p>
+{{with .Call}}<div class="call">
+  <p class="call-who">Day-of lead: <strong>{{.Name}}</strong></p>
+  <a class="button confirm call" href="{{$.CallURL}}">Call {{.Name}}<br><span class="number">{{$.CallNumber}}</span></a>
+</div>{{end}}
 {{template "detail" .Detail}}
 {{with .Detail}}{{if .Position.Code}}<p><a href="/guide/{{.Position.Code}}">Position guide for {{.PositionName}}</a></p>{{end}}{{end}}
 {{end}}

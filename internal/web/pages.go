@@ -3,15 +3,18 @@ package web
 import (
 	"database/sql"
 	"errors"
+	"html/template"
 	"net/http"
 
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
+	"github.com/sfdeloach/lineup/internal/offer"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/roster"
 	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/settings"
+	"github.com/sfdeloach/lineup/internal/standby"
 )
 
 // guideData is a position guide page.
@@ -43,7 +46,24 @@ type adminService struct {
 	Unconfirmed int
 	Open        int
 	Next        *scheduler.Job // the next scheduled job, if any
+
+	Standby       []standby.Entry // in sign-up order (STB-6)
+	StandbyTarget int             // STB-4
+	Offers        []adminOpening  // positions being offered (CRC-3 to CRC-6)
 }
+
+// adminOpening is an open position being offered, for the admin page.
+type adminOpening struct {
+	Code string
+	Tier int
+	Next string // when the next tier goes out, Eastern; "" if none
+	Note string
+}
+
+// Tel is a tap-to-call link for a stored mobile number, which is in
+// E.164 form, checked on entry (OFF-1). Administrators may see contacts
+// (ACC-7); this page is local only until sign-in.
+func (adminData) Tel(mobile string) template.URL { return template.URL("tel:" + mobile) }
 
 // NextDue is when the next job runs, e.g. "Wed Dec 30, 9:00 am".
 func (a adminService) NextDue() string {
@@ -117,6 +137,10 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 				a.Open++
 			}
 		}
+		if err := adminStandby(r, s.DB, &a); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
 		d.Services = append(d.Services, a)
 	}
 	if err := outboxCounts(r, s.DB, d.Outbox); err != nil {
@@ -124,6 +148,34 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, http.StatusOK, "admin", d)
+}
+
+// adminStandby fills in a service's standby list and open offers.
+func adminStandby(r *http.Request, d *sql.DB, a *adminService) error {
+	var err error
+	if a.Standby, err = standby.List(r.Context(), d, a.Service.ID); err != nil {
+		return err
+	}
+	a.StandbyTarget = standby.Target(a.Service.Format)
+	os, err := offer.ForService(r.Context(), d, a.Service.ID)
+	if err != nil {
+		return err
+	}
+	for _, o := range os {
+		if o.Status != offer.StatusOpen {
+			continue
+		}
+		x, err := lineup.GetAssignment(r.Context(), d, o.AssignmentID)
+		if err != nil {
+			return err
+		}
+		ao := adminOpening{Code: x.Position.Code, Tier: o.Tier, Note: o.Note}
+		if !o.NextAt.IsZero() {
+			ao.Next = o.NextAt.In(lineup.Zone).Format("Mon Jan 2, 3:04 pm")
+		}
+		a.Offers = append(a.Offers, ao)
+	}
+	return nil
 }
 
 func outboxCounts(r *http.Request, d *sql.DB, into map[string]int) error {

@@ -1,0 +1,19 @@
+{{define "late-release.subject"}}Released after the deadline: {{.PositionName}}, {{.ServiceName}}, {{.ShortDate}}{{end}}
+
+{{define "late-release.text"}}
+{{.To.Name}},
+
+{{.ReleasedBy}} has released his position after the deadline:
+
+  {{.When}} ({{.ServiceName}})
+  Position: {{.PositionName}} ({{.Position.Code}})
+
+The lineup is frozen, so it isn't being offered to anyone. Please fill
+it by hand.
+{{if .Standby}}
+Standby, in sign-up order: {{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}
+{{else}}
+Nobody is on standby for this service.
+{{end}}
+The administrator has their contact details.
+{{end}}

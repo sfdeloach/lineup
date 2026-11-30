@@ -15,6 +15,12 @@ import (
 
 // NOT-1, NOT-6: publishing queues one notice per assigned man per
 // service, each to one recipient; open positions get none.
+// standbyInvites is how many officers the seed invites to stand by for
+// 2027-01-03 (STB-1): the 14 Team B deacons, off duty in January, and
+// the 14 Team A deacons, each free for one of the two services. REs
+// serve both services and TEs never stand by for morning.
+const standbyInvites = 28
+
 func TestPublishQueuesOneNoticePerAssignment(t *testing.T) {
 	ctx := context.Background()
 	f := newFx(t)
@@ -36,12 +42,19 @@ func TestPublishQueuesOneNoticePerAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := map[string]bool{}
-	viewers := 0
+	viewers, invites := 0, 0
 	for _, it := range its {
 		if it.Kind == notice.KindPublished { // NOT-11: one per viewer for the day
 			viewers++
 			if it.To.Kind != person.Staff {
 				t.Errorf("lineup to %s", it.To)
+			}
+			continue
+		}
+		if it.Kind == notice.KindStandbyInvite { // STB-1: one per officer for the day
+			invites++
+			if it.To.Kind != person.Officer {
+				t.Errorf("standby invitation to %s", it.To)
 			}
 			continue
 		}
@@ -55,6 +68,9 @@ func TestPublishQueuesOneNoticePerAssignment(t *testing.T) {
 	}
 	if viewers != 2 {
 		t.Errorf("%d viewer lineups queued, want 2", viewers)
+	}
+	if invites != standbyInvites {
+		t.Errorf("%d standby invitations queued, want %d", invites, standbyInvites)
 	}
 
 	// Publishing again is refused and queues nothing more.

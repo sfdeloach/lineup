@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Open position: Wayside 10</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>Deacon Norris,</p>
+<p>A Communion position has opened. Can you serve?</p>
+<table role="presentation" style="font-size:18px;border-collapse:collapse;margin:0 0 16px">
+<tr><td style="padding:4px 16px 4px 0"><strong>When</strong></td><td>Sunday, January 3, 2027, 11:00 am (2nd service)</td></tr>
+<tr><td style="padding:4px 16px 4px 0"><strong>Position</strong></td><td>Wayside 10 (W10)</td></tr>
+<tr><td style="padding:4px 16px 4px 0"><strong>Trays</strong></td><td>1 bread, 1 wine</td></tr>
+</table>
+<p>The first officer to claim it gets it.</p>
+<p style="margin:24px 0 8px"><a href="http://localhost:8080/a/TOKEN" style="display:inline-block;padding:14px 28px;background:#1d5c3a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:20px">I'll take it</a></p>
+<p style="font-size:16px;color:#444">The button opens a page with one more button. Nothing changes until you press it. Claims close Friday, January 1, 5:00 pm.</p>
+<p><a href="http://localhost:8080/guide/W10">Position guide</a></p>
+<p>If you can't serve, there's nothing to do.</p>
+</body>
+</html>

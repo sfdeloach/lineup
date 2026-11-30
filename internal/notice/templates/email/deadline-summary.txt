@@ -13,6 +13,8 @@ The lineup is now frozen. Here is what still needs attention.
 {{end}}{{if .Unconfirmed}}  Unconfirmed ({{len .Unconfirmed}}):
 {{range .Unconfirmed}}    {{printf "%-4s" .Code}} {{printf "%-12s" .Position}} {{.Name}}
 {{end}}{{else}}  Unconfirmed: none
+{{end}}{{if .BelowTarget}}  Standby: BELOW TARGET, {{len .Standby}} of {{.StandbyTarget}}{{if .Standby}} ({{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}){{end}}.
+{{else}}  Standby: {{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}
 {{end}}{{if .NoLead}}  Day-of lead: NOT SET. Choose one before the service.
 {{else}}  Day-of lead: {{.Lead}}
 {{end}}{{end}}

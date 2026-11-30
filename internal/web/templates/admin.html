@@ -37,6 +37,12 @@
   <p class="meta">Team {{.Service.DeaconTeam}} · {{.Service.Status}}{{if .Service.Frozen}} · frozen{{end}} ·
     {{.Confirmed}} confirmed, {{.Unconfirmed}} unconfirmed, {{.Open}} open</p>
   {{if .Next}}<p class="meta">Next: {{.Next.Kind}}, {{.NextDue}}</p>{{end}}
+  <h3>Standby ({{len .Standby}} of {{.StandbyTarget}} wanted)</h3>
+  {{if .Standby}}<ol class="standby">
+  {{range .Standby}}<li>{{.Officer.Name}}{{if .Officer.Mobile}} · <a href="{{$.Tel .Officer.Mobile}}">Call {{.Officer.Mobile}}</a>{{end}}</li>
+  {{end}}</ol>{{else}}<p class="meta">Nobody yet.</p>{{end}}
+  {{if .Offers}}<h3>Being offered</h3>
+  <ul>{{range .Offers}}<li>{{.Code}}: tier {{.Tier}}{{if .Next}}, next tier {{.Next}}{{else if .Note}} ({{.Note}}){{end}}</li>{{end}}</ul>{{end}}
   <table class="lineup">
     <thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th><th scope="col">Trays</th><th scope="col">Changed</th></tr></thead>
     <tbody>

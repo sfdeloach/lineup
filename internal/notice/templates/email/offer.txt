@@ -1,0 +1,21 @@
+{{define "offer.subject"}}Open position: {{.PositionName}}, {{.ServiceName}}, {{.ShortDate}}{{end}}
+
+{{define "offer.text"}}
+{{.To.Name}},
+
+A Communion position has opened. Can you serve?
+
+  {{.When}} ({{.ServiceName}})
+  Position: {{.PositionName}} ({{.Position.Code}})
+  Trays: {{.Trays}}
+
+The first officer to claim it gets it. Claim it here:
+{{.ClaimURL}}
+
+The link opens a page with one button. Nothing changes until you press
+it. Claims close {{.DeadlineWhen}}.
+
+Position guide: {{.GuideURL}}
+
+If you can't serve, there's nothing to do.
+{{end}}

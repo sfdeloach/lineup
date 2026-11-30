@@ -1,0 +1,15 @@
+{{define "standby-invite.subject"}}Stand by for Communion? {{.DateName}}{{end}}
+
+{{define "standby-invite.text"}}
+{{.To.Name}},
+
+The lineup for Communion on {{.DateName}} is published. Would you
+stand by? If a position opens, standby men are offered it first. You
+can withdraw at any time before the service.
+{{range .Signups}}
+{{.Name}}:
+{{.URL}}
+{{end}}
+Each link opens a page with one button. Nothing changes until you
+press it.
+{{end}}

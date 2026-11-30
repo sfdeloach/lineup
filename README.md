@@ -81,7 +81,26 @@ go run ./cmd/lineup alerts ack 1
   or release link.
 - Lineups: <http://127.0.0.1:8080/admin>. This is a development view with
   no sign-in, reachable only from this machine. It shows open alerts,
-  whether messages are paused, and each service's next scheduled job.
+  whether messages are paused, each service's next scheduled job, its
+  standby list and the positions being offered.
+
+Publishing also emails a standby invitation to each officer who could
+stand by for a service he isn't serving in. Its link puts him on the
+standby list (up to 3 for a morning service), and his confirmation has a
+link to withdraw.
+
+When a man releases a position, it is offered by email, with a claim
+link, in tiers: first that service's standby men, then 24 hours later
+the on-duty deacons, then the off-duty deacons. Within 72 hours of the
+service the waits shorten to 4 hours. The first to claim it gets it,
+confirmed, and later claimers see "filled". `serve` moves offers on to
+the next tier every minute. A position vacant at publishing goes through
+the same tiers.
+
+At the deadline the lineup freezes: offers and claims stop. A release
+after that goes by email to the administrator and the day-of lead
+instead, and the page asks the man releasing to phone the lead, with a
+tap-to-call button.
 
 The database is `lineup.db` in the current directory (git-ignored). Delete
 it to start over. Run `go run ./cmd/lineup help` for commands and the

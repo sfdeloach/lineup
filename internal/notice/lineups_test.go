@@ -182,7 +182,7 @@ func TestComposerDeadlineSummary(t *testing.T) {
 		t.Errorf("To = %v", m.To)
 	}
 	for _, want := range []string{"1st service, 9:30 am", "2nd service, 11:00 am", "Unconfirmed (2)", "Lakeside 3",
-		"Open (1)", "W10", "Day-of lead: Elder Able"} {
+		"Open (1)", "W10", "Day-of lead: Elder Able", "Standby: BELOW TARGET, 0 of 2."} {
 		if !strings.Contains(m.Text, want) {
 			t.Errorf("summary missing %q:\n%s", want, m.Text)
 		}
@@ -191,6 +191,30 @@ func TestComposerDeadlineSummary(t *testing.T) {
 	if len(linkRE(m.Text)) != 0 {
 		t.Error("summary has action links")
 	}
+}
+
+// STB-4: the summary names each service's standby volunteers and flags
+// a service below its target.
+func TestComposerSummaryStandby(t *testing.T) {
+	f := newFx(t)
+	f.publish(t)
+	early := deadline.Add(-48 * time.Hour)
+	f.joinStandby(t, 0, "Deacon Oakley", early)
+	f.joinStandby(t, 0, "Deacon Norris", early.Add(time.Minute))
+	f.joinStandby(t, 1, "Deacon Parker", early)
+	m, err := f.render(t, f.dayItem(t, notice.KindSummary, f.holders(t, access.Admin)[0].Ref), deadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Standby: Deacon Oakley, Deacon Norris\n", "Standby: BELOW TARGET, 1 of 2 (Deacon Parker)."} {
+		if !strings.Contains(m.Text, want) {
+			t.Errorf("summary missing %q:\n%s", want, m.Text)
+		}
+	}
+	if !strings.Contains(m.HTML, "Standby: below target,</strong> 1 of 2 (Deacon Parker)") {
+		t.Errorf("HTML summary missing the below-target line:\n%s", m.HTML)
+	}
+	noContacts(t, m)
 }
 
 // NOT-3, DAY-1: a service with no active day-of lead is flagged.

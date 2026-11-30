@@ -365,7 +365,7 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- w.Run(ctx, 5*time.Second) }()
 
-	sched := &scheduler.Scheduler{DB: d, Runs: flow.Jobs(), Log: log}
+	sched := &scheduler.Scheduler{DB: d, Runs: flow.Jobs(), Log: log, Sweep: flow.Sweep(d)}
 	schedDone := make(chan error, 1)
 	go func() { schedDone <- sched.Loop(ctx, time.Minute) }()
 

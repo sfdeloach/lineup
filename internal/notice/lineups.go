@@ -13,6 +13,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
+	"github.com/sfdeloach/lineup/internal/standby"
 )
 
 // Lineup is one service's lineup in a day's notice. It holds names only,
@@ -25,7 +26,14 @@ type Lineup struct {
 	Unconfirmed []Row // men assigned who haven't confirmed
 	Lead        string
 	NoLead      bool // no active day-of lead (DAY-1)
+
+	Standby       []string // standby volunteers' names, in sign-up order (STB-6)
+	StandbyTarget int      // how many the service should have (STB-4)
 }
+
+// BelowTarget reports whether the service has fewer standby volunteers
+// than its target (STB-4).
+func (l Lineup) BelowTarget() bool { return len(l.Standby) < l.StandbyTarget }
 
 // Name is e.g. "1st service, 9:30 am".
 func (l Lineup) Name() string {
@@ -151,6 +159,14 @@ func dayLineup(ctx context.Context, tx *sql.Tx, s lineup.Service) (Lineup, error
 		}
 		l.Rows = append(l.Rows, r)
 	}
+	sb, err := standby.List(ctx, tx, s.ID)
+	if err != nil {
+		return l, err
+	}
+	for _, e := range sb {
+		l.Standby = append(l.Standby, e.Officer.Name)
+	}
+	l.StandbyTarget = standby.Target(s.Format)
 	lead, err := dayof.Lead(ctx, tx, s.ID)
 	switch {
 	case errors.Is(err, dayof.ErrNoLead):

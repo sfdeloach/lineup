@@ -57,6 +57,19 @@ func (r *recorder) to(addr string) []outbox.Message {
 	return ms
 }
 
+// subject returns the messages whose subject starts with prefix.
+func (r *recorder) subject(prefix string) []outbox.Message {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var ms []outbox.Message
+	for _, m := range r.msgs {
+		if strings.HasPrefix(m.Subject, prefix) {
+			ms = append(ms, m)
+		}
+	}
+	return ms
+}
+
 var linkRE = regexp.MustCompile(`https?://[^\s"]+/a/[A-Za-z0-9_-]{22}`)
 
 // links returns a message's confirm and release links, in that order.
@@ -105,7 +118,7 @@ func TestEndToEnd(t *testing.T) {
 	w := &outbox.Worker{DB: d, Renderer: notice.Composer{BaseURL: srv.URL},
 		Senders: map[string]outbox.Sender{outbox.Email: rec}, Log: quiet}
 
-	if st, err := w.RunOnce(ctx); err != nil || st.Sent != 41 { // 39 men, 2 viewers (NOT-11)
+	if st, err := w.RunOnce(ctx); err != nil || st.Sent != 41+28 { // 39 men, 2 viewers (NOT-11), 28 standby invitations (STB-1)
 		t.Fatalf("deliver: %+v %v", st, err)
 	}
 
@@ -162,16 +175,20 @@ func TestEndToEnd(t *testing.T) {
 	for _, want := range []string{
 		"1 confirmed, 19 unconfirmed, 0 open", // 1st service
 		"0 confirmed, 18 unconfirmed, 2 open", // 2nd service: W10 vacant, L1 released
-		"Sent <strong>41</strong>", "Queued <strong>1</strong>",
+		"Sent <strong>69</strong>",
 	} {
 		if !strings.Contains(admin, want) {
 			t.Errorf("admin page missing %q", want)
 		}
 	}
 
-	// The release confirmation goes out, with no action links.
-	if st, err := w.RunOnce(ctx); err != nil || st.Sent != 1 {
-		t.Fatalf("deliver confirmation: %+v %v", st, err)
+	// The release confirmation goes out, with no action links, and the
+	// position is offered to the on-duty deacons (CRC-3).
+	if st, err := w.RunOnce(ctx); err != nil || st.Sent < 2 {
+		t.Fatalf("deliver confirmation and offers: %+v %v", st, err)
+	}
+	if n := len(rec.subject("Open position: Lakeside 1, 2nd service")); n == 0 {
+		t.Error("no offers of the released position")
 	}
 	able = rec.to("elder.able@example.org")
 	last := able[len(able)-1]
@@ -285,14 +302,16 @@ func TestScheduledEndToEnd(t *testing.T) {
 		notice.KindReminder:  38, // every man but Elder Able's 1st service (NOT-2)
 		notice.KindSummary:   1,  // the one administrator (NOT-3)
 		notice.KindFrozen:    2,  // each viewer (NOT-11)
+
+		notice.KindStandbyInvite: 28, // each officer who could stand by (STB-1)
 	}
 	for k, n := range want {
 		if kinds[k] != n {
 			t.Errorf("%s: %d sent, want %d", k, kinds[k], n)
 		}
 	}
-	if len(rec.msgs) != 82 {
-		t.Errorf("%d messages delivered, want 82", len(rec.msgs))
+	if len(rec.msgs) != 82+28 {
+		t.Errorf("%d messages delivered, want 110", len(rec.msgs))
 	}
 	seen := map[string]bool{}
 	for _, m := range rec.msgs {

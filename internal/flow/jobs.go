@@ -9,6 +9,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
+	"github.com/sfdeloach/lineup/internal/offer"
 	"github.com/sfdeloach/lineup/internal/scheduler"
 )
 
@@ -92,7 +93,11 @@ func deadlineJob(ctx context.Context, tx *sql.Tx, j scheduler.Job, now time.Time
 		if err := freeze(ctx, tx, s.ID, now); err != nil {
 			return "", err
 		}
-		notes = append(notes, "frozen")
+		closed, err := offer.Close(ctx, tx, s.ID, "frozen at the deadline", now)
+		if err != nil {
+			return "", err
+		}
+		notes = append(notes, fmt.Sprintf("frozen; closed %d open offers", closed))
 	}
 	note, err := afterDay(ctx, tx, s, scheduler.Deadline, now, notice.KindSummary, notice.KindFrozen)
 	return joinNotes(notes, note), err
@@ -100,9 +105,9 @@ func deadlineJob(ctx context.Context, tx *sql.Tx, j scheduler.Job, now time.Time
 
 const stamp = "2006-01-02T15:04:05Z"
 
-// freeze marks a service's lineup frozen (REC-1). What freezing stops
-// (claims, and routing late releases to the lead, CRC-7) comes with
-// release and claim.
+// freeze marks a service's lineup frozen (REC-1). Claims and offers stop
+// (lineup.Claim, offer.Sweep), and a later release goes to the
+// administrators and the day-of lead (CRC-7).
 func freeze(ctx context.Context, tx *sql.Tx, serviceID int64, now time.Time) error {
 	_, err := tx.ExecContext(ctx, `UPDATE services SET frozen_at = ? WHERE id = ? AND frozen_at IS NULL`,
 		now.UTC().Format(stamp), serviceID)
@@ -111,7 +116,8 @@ func freeze(ctx context.Context, tx *sql.Tx, serviceID int64, now time.Time) err
 
 // afterDay queues a day's notices once no other service on the same date
 // still has this kind of job waiting, so the services on one date share
-// one message per person. It returns a note on what it queued.
+// one message per person. After publishing, that includes the standby
+// invitations (STB-1). It returns a note on what it queued.
 func afterDay(ctx context.Context, tx *sql.Tx, s lineup.Service, kind string, now time.Time, notices ...string) (string, error) {
 	var waiting int
 	if err := tx.QueryRowContext(ctx, `
@@ -131,6 +137,14 @@ func afterDay(ctx context.Context, tx *sql.Tx, s lineup.Service, kind string, no
 		}
 		notes = append(notes, fmt.Sprintf("queued %d %s", n, k))
 	}
+	if kind == scheduler.Publish {
+		// Once the whole date is published, invite standby volunteers (STB-1).
+		n, err := notice.EnqueueStandbyInvites(ctx, tx, s.Date, now)
+		if err != nil {
+			return "", err
+		}
+		notes = append(notes, fmt.Sprintf("queued %d %s", n, notice.KindStandbyInvite))
+	}
 	return strings.Join(notes, ", "), nil
 }
 
@@ -139,4 +153,13 @@ func joinNotes(notes []string, more string) string {
 		notes = append(notes, more)
 	}
 	return strings.Join(notes, "; ")
+}
+
+// Sweep returns the scheduler's offer sweep (CRC-3 to CRC-6): each tick,
+// open positions whose next tier is due are offered to it.
+func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
+	return func(ctx context.Context, now time.Time) error {
+		_, err := offer.Sweep(ctx, d, now)
+		return err
+	}
 }

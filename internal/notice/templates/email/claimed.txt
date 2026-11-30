@@ -1,0 +1,17 @@
+{{define "claimed.subject"}}It's yours: {{.PositionName}}, {{.ServiceName}}, {{.ShortDate}}{{end}}
+
+{{define "claimed.text"}}
+{{.To.Name}},
+
+Thank you. The position is yours, and you're confirmed:
+
+  {{.When}} ({{.ServiceName}})
+  Position: {{.PositionName}} ({{.Position.Code}})
+  Trays: {{.Trays}}
+
+Your position guide has your trays, sections and steps:
+{{.GuideURL}}
+
+If you can't serve after all, release it here:
+{{.ReleaseURL}}
+{{end}}

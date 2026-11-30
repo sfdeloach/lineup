@@ -21,7 +21,7 @@
 <dl class="detail">
   {{if .To.Name}}<div><dt>Officer</dt><dd>{{.To.Name}}</dd></div>{{end}}
   {{if .Service.Date}}<div><dt>When</dt><dd>{{.When}} ({{.ServiceName}})</dd></div>{{end}}
-  <div><dt>Position</dt><dd>{{.PositionName}} ({{.Position.Code}})</dd></div>
-  <div><dt>Trays</dt><dd>{{.Trays}}</dd></div>
+  {{if .Position.Code}}<div><dt>Position</dt><dd>{{.PositionName}} ({{.Position.Code}})</dd></div>
+  <div><dt>Trays</dt><dd>{{.Trays}}</dd></div>{{end}}
 </dl>
 {{end}}{{end}}

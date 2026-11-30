@@ -16,6 +16,7 @@ const (
 	JobLate   = "job-late"   // a scheduled job ran well after its time
 	JobMissed = "job-missed" // a scheduled job was too late to be useful and was skipped
 	JobFailed = "job-failed" // a scheduled job kept failing
+	OfferLate = "offer-late" // an offer tier went out well after its time
 )
 
 const stamp = "2006-01-02T15:04:05Z"

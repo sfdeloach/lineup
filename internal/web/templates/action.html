@@ -2,14 +2,9 @@
 <h1>{{.Title}}</h1>
 {{template "detail" .Detail}}
 <form method="post" action="/a/{{.Token}}">
-{{if .Release}}
-  <p>If you can't serve, release the position so another officer can take it.</p>
-  <button type="submit" class="button release">Release my position</button>
-{{else}}
-  <p>Press the button to confirm that you will serve.</p>
-  <button type="submit" class="button confirm">Confirm: I will serve</button>
-{{end}}
+  <p>{{.Intro}}</p>
+  <button type="submit" class="button {{.Class}}">{{.Button}}</button>
 </form>
 <p class="note">Nothing has changed yet. It changes only when you press the button.</p>
-{{if not .Release}}<p><a href="/guide/{{.Detail.Position.Code}}">Your position guide</a></p>{{end}}
+{{if .Guide}}<p><a href="/guide/{{.Detail.Position.Code}}">Your position guide</a></p>{{end}}
 {{end}}

@@ -147,3 +147,65 @@ func TestOutboxRecipientsMigrationKeepsRows(t *testing.T) {
 		t.Error("outbox row with two recipients accepted")
 	}
 }
+
+// ACC-5: rebuilding the link tokens (0013) keeps every token as it was,
+// so links already emailed still work, and names each token's service.
+func TestTokensMigrationKeepsRows(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open(ctx, filepath.Join(t.TempDir(), "lineup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := migrateTo(ctx, d, 12); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExecContext(ctx, `
+		INSERT INTO officers (id, name, office, email) VALUES (7, 'Elder Able', 'RE', 'elder.able@example.org');
+		INSERT INTO services (id, date, format, service_no, deacon_team) VALUES (4, '2027-01-03', 'morning', 1, 'A');
+		INSERT INTO assignments (id, service_id, position_id, officer_id, state, updated_by)
+		VALUES (9, 4, (SELECT id FROM positions WHERE code = 'L1'), 7, 'assigned', 'test');
+		INSERT INTO action_tokens (id, token_hash, assignment_id, officer_id, action, expires_at, used_at)
+		VALUES (1, zeroblob(32), 9, 7, 'confirm', '2027-01-03T14:30:00Z', '2027-01-01T00:00:00Z'),
+		       (2, randomblob(32), 9, 7, 'release', '2027-01-03T14:30:00Z', NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		id, service, assignment, officer int64
+		action, expires                  string
+		used                             bool
+	}
+	rows, err := d.QueryContext(ctx, `SELECT id, service_id, assignment_id, officer_id, action, expires_at,
+		used_at IS NOT NULL FROM action_tokens ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.service, &r.assignment, &r.officer, &r.action, &r.expires, &r.used); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 ||
+		got[0] != (row{1, 4, 9, 7, "confirm", "2027-01-03T14:30:00Z", true}) ||
+		got[1] != (row{2, 4, 9, 7, "release", "2027-01-03T14:30:00Z", false}) {
+		t.Errorf("rows after migration = %+v", got)
+	}
+
+	// A position's token must be in that position's service.
+	if _, err := d.ExecContext(ctx, `INSERT INTO services (id, date, format, service_no, deacon_team)
+		VALUES (5, '2027-01-03', 'morning', 2, 'A');
+		INSERT INTO action_tokens (token_hash, service_id, assignment_id, officer_id, action, expires_at)
+		VALUES (randomblob(32), 5, 9, 7, 'claim', '2027-01-03T14:30:00Z')`); err == nil {
+		t.Error("token for an assignment in another service accepted")
+	}
+}

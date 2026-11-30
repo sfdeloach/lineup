@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>On standby</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>Deacon Norris,</p>
+<p>Thank you. You are on standby for Communion:</p>
+<table role="presentation" style="font-size:18px;border-collapse:collapse;margin:0 0 16px">
+<tr><td style="padding:4px 16px 4px 0"><strong>When</strong></td><td>Sunday, January 3, 2027, 9:30 am (1st service)</td></tr>
+</table>
+<p>If a position opens, you'll be among the first offered it, by email. Being on standby doesn't put you in a position.</p>
+<p style="margin:16px 0 8px"><a href="http://localhost:8080/a/TOKEN" style="display:inline-block;padding:14px 28px;background:#ffffff;color:#8a1c1c;text-decoration:none;border:2px solid #8a1c1c;border-radius:6px;font-size:20px">Withdraw from standby</a></p>
+<p style="font-size:16px;color:#444">The button opens a page with one more button. Nothing changes until you press it.</p>
+</body>
+</html>

@@ -326,3 +326,14 @@ func TestWorkerHold(t *testing.T) {
 		t.Error("a hold check error was ignored")
 	}
 }
+
+// A worker stopped before it begins returns cleanly, so serve shuts down
+// without an error when cancelled at once.
+func TestWorkerRunCancelledBeforeStart(t *testing.T) {
+	f := newWorker(t, stubRenderer{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := f.w.Run(ctx, time.Minute); err != nil {
+		t.Errorf("Run after cancel: %v, want nil", err)
+	}
+}

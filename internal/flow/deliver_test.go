@@ -49,14 +49,23 @@ func TestPublishDeliverRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Sent != 41 {
-		t.Fatalf("stats %+v, want 41 sent (39 men, 2 viewers)", st)
+	if st.Sent != 41+standbyInvites {
+		t.Fatalf("stats %+v, want %d sent (39 men, 2 viewers, %d standby invitations)", st, 41+standbyInvites, standbyInvites)
 	}
 
-	// Each message has one recipient; REs get one message per service.
+	// Each message has one recipient; REs get one position notice per
+	// service. Standby invitations are counted apart (STB-1).
 	perAddr := map[string]int{}
+	invites := 0
 	for _, m := range rec.msgs {
+		if strings.HasPrefix(m.Subject, "Stand by for Communion?") {
+			invites++
+			continue
+		}
 		perAddr[m.To.Address]++
+	}
+	if invites != standbyInvites {
+		t.Errorf("%d standby invitations, want %d", invites, standbyInvites)
 	}
 	for addr, n := range perAddr {
 		want := 1
@@ -69,7 +78,7 @@ func TestPublishDeliverRelease(t *testing.T) {
 	}
 	// Two tokens per delivered notice, none stored in the outbox.
 	var tokens int
-	f.d.QueryRow(`SELECT count(*) FROM action_tokens`).Scan(&tokens)
+	f.d.QueryRow(`SELECT count(*) FROM action_tokens WHERE action IN ('confirm', 'release')`).Scan(&tokens)
 	if tokens != 78 {
 		t.Errorf("%d tokens, want 78", tokens)
 	}
@@ -83,7 +92,7 @@ func TestPublishDeliverRelease(t *testing.T) {
 	// Release using the link in Deacon Baker's email.
 	var baker outbox.Message
 	for _, m := range rec.msgs {
-		if m.To.Address == "deacon.baker@example.org" {
+		if m.To.Address == "deacon.baker@example.org" && !strings.HasPrefix(m.Subject, "Stand by") {
 			baker = m
 		}
 	}
@@ -103,9 +112,22 @@ func TestPublishDeliverRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := rec.msgs[len(rec.msgs)-1]
-	if st.Sent != 1 || last.To.Address != "deacon.baker@example.org" || !strings.HasPrefix(last.Subject, "Released: Wayside 7") {
-		t.Errorf("confirmation: stats %+v, last %q to %s", st, last.Subject, last.To.Address)
+	// His confirmation, and the offer to the on-duty deacons not already
+	// serving: nobody is on standby, so that tier is skipped (CRC-3).
+	sent := rec.msgs[len(rec.msgs)-st.Sent:]
+	released, offers := 0, 0
+	for _, m := range sent {
+		switch {
+		case m.To.Address == "deacon.baker@example.org" && strings.HasPrefix(m.Subject, "Released: Wayside 7"):
+			released++
+		case strings.HasPrefix(m.Subject, "Open position: Wayside 7, 1st service"):
+			offers++
+		default:
+			t.Errorf("unexpected %q to %s", m.Subject, m.To.Address)
+		}
+	}
+	if released != 1 || offers == 0 || st.Sent != 1+offers {
+		t.Errorf("after release: stats %+v, %d confirmations, %d offers", st, released, offers)
 	}
 
 	// Nothing more to send.

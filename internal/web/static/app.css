@@ -32,3 +32,8 @@ table.lineup th, table.lineup td { text-align: left; padding: 0.35rem 0.5rem; bo
 tr.state-open td { background: #fdf1f1; }
 tr.state-confirmed td:nth-child(3) { color: var(--ok); font-weight: bold; }
 tr.state-open td:nth-child(3) { color: var(--warn); font-weight: bold; }
+/* CRC-7: tap-to-call the day-of lead after a late release. */
+.call { margin: 1rem 0 1.5rem; padding: 0.75rem 1rem; border: 2px solid var(--ok); border-radius: 8px; }
+.call-who { margin: 0 0 0.25rem; }
+a.button.call { text-align: center; text-decoration: none; line-height: 1.3; }
+a.button.call .number { font-size: 1rem; }

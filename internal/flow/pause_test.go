@@ -78,13 +78,13 @@ func TestPauseHoldsMessages(t *testing.T) {
 	if st[notice.KindReminder][outbox.Skipped] != 39 || st[notice.KindReminder][outbox.Sent] != 0 {
 		t.Errorf("reminders: %v", st[notice.KindReminder])
 	}
-	for _, k := range []string{notice.KindAssigned, notice.KindPublished, notice.KindSummary, notice.KindFrozen} {
+	for _, k := range []string{notice.KindAssigned, notice.KindPublished, notice.KindSummary, notice.KindFrozen, notice.KindStandbyInvite} {
 		if st[k][outbox.Queued] != 0 || st[k][outbox.Sent] == 0 || st[k][outbox.Skipped] != 0 {
 			t.Errorf("%s: %v", k, st[k])
 		}
 	}
-	if len(rec.msgs) != 39+2+1+2 {
-		t.Errorf("sent %d on resume, want 44", len(rec.msgs))
+	if want := 39 + 2 + 1 + 2 + standbyInvites; len(rec.msgs) != want {
+		t.Errorf("sent %d on resume, want %d", len(rec.msgs), want)
 	}
 }
 

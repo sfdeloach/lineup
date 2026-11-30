@@ -178,7 +178,9 @@ func TestScheduledDeadline(t *testing.T) {
 			t.Errorf("%s: %s", j.Key, j.Status)
 		}
 	}
-	if js[2].Note != "frozen" || !strings.Contains(js[5].Note, "queued 2 deadline-summary") {
+	// The 2nd service's vacant W10 was being offered; freezing stops that (REC-1).
+	if js[2].Note != "frozen; closed 0 open offers" || !strings.HasPrefix(js[5].Note, "frozen; closed 1 open offers") ||
+		!strings.Contains(js[5].Note, "queued 2 deadline-summary") {
 		t.Errorf("notes: %q / %q", js[2].Note, js[5].Note)
 	}
 }

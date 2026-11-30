@@ -86,6 +86,10 @@ type Scheduler struct {
 	Now         func() time.Time // defaults to time.Now
 	MaxAttempts int              // defaults to 3
 	Log         *slog.Logger     // defaults to slog.Default()
+
+	// Sweep, if set, runs on every tick after the jobs: it moves open
+	// positions on to their next offer tier (CRC-3 to CRC-6).
+	Sweep func(ctx context.Context, now time.Time) error
 }
 
 func (s *Scheduler) now() time.Time {
@@ -136,6 +140,11 @@ func (s *Scheduler) Tick(ctx context.Context) (Stats, error) {
 	for _, id := range due {
 		if err := s.one(ctx, id, &st); err != nil {
 			return st, err
+		}
+	}
+	if s.Sweep != nil {
+		if err := s.Sweep(ctx, s.now()); err != nil {
+			return st, fmt.Errorf("scheduler: sweep: %w", err)
 		}
 	}
 	return st, nil

@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>{{.Heading}}</h1>
+<p>{{.Body}}</p>
+{{template "detail" .Detail}}
+{{if .StandbyToken}}
+<form method="post" action="/a/{{.StandbyToken}}/standby">
+  <button type="submit" class="button confirm">Stand by for this service</button>
+</form>
+<p class="note">Nothing has changed yet. It changes only when you press the button.</p>
+{{end}}
+{{end}}

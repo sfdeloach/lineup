@@ -156,3 +156,63 @@ func TestConsumeRollsBackWithTransaction(t *testing.T) {
 		t.Errorf("after rollback: %v, want usable", err)
 	}
 }
+
+// ACC-5, CRC-8: a claim token acts on one position, like confirm and
+// release, and names that position's service.
+func TestClaimTokenNamesPositionAndService(t *testing.T) {
+	ctx := context.Background()
+	d, a := fixture(t)
+	s := issue(t, d, a, token.Claim, now.Add(time.Hour))
+	tok, err := token.Lookup(ctx, d, s, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tok.Action != token.Claim || tok.AssignmentID != a.ID || tok.ServiceID != a.ServiceID {
+		t.Errorf("claim token = %+v, want assignment %d in service %d", tok, a.ID, a.ServiceID)
+	}
+	if _, err := token.New(ctx, d, a.ID, a.OfficerID, token.StandbyJoin, now.Add(time.Hour)); err == nil {
+		t.Error("standby action on a position: want error")
+	}
+	if _, err := token.New(ctx, d, 999999, a.OfficerID, token.Claim, now.Add(time.Hour)); err == nil {
+		t.Error("claim token for a missing assignment: want error")
+	}
+}
+
+// STB-1, STB-2: standby tokens act on one service, not a position.
+func TestStandbyTokens(t *testing.T) {
+	ctx := context.Background()
+	d, a := fixture(t)
+	for _, action := range []string{token.StandbyJoin, token.StandbyWithdraw} {
+		s, err := token.NewForService(ctx, d, a.ServiceID, a.OfficerID, action, now.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tok, err := token.Lookup(ctx, d, s, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tok.Action != action || tok.ServiceID != a.ServiceID || tok.AssignmentID != 0 || tok.OfficerID != a.OfficerID {
+			t.Errorf("%s token = %+v", action, tok)
+		}
+		if _, err := token.Consume(ctx, d, s, now); err != nil {
+			t.Errorf("%s consume: %v", action, err)
+		}
+		if _, err := token.Consume(ctx, d, s, now); !errors.Is(err, token.ErrUsed) {
+			t.Errorf("%s second consume: err = %v, want ErrUsed", action, err)
+		}
+	}
+	for _, action := range []string{token.Confirm, token.Release, token.Claim, "delete"} {
+		if _, err := token.NewForService(ctx, d, a.ServiceID, a.OfficerID, action, now.Add(time.Hour)); err == nil {
+			t.Errorf("NewForService(%q): want error", action)
+		}
+	}
+	// The database holds the same rule (0013).
+	if _, err := d.ExecContext(ctx, `INSERT INTO action_tokens (token_hash, service_id, officer_id, action, expires_at)
+		VALUES (randomblob(32), ?, ?, 'claim', '2027-01-01T00:00:00Z')`, a.ServiceID, a.OfficerID); err == nil {
+		t.Error("claim token with no assignment accepted")
+	}
+	if _, err := d.ExecContext(ctx, `INSERT INTO action_tokens (token_hash, service_id, assignment_id, officer_id, action, expires_at)
+		VALUES (randomblob(32), ?, ?, ?, 'standby-join', '2027-01-01T00:00:00Z')`, a.ServiceID, a.ID, a.OfficerID); err == nil {
+		t.Error("standby token with an assignment accepted")
+	}
+}

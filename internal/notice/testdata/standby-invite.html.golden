@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Stand by for Communion?</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>Deacon Norris,</p>
+<p>The lineup for Communion on Sunday, January 3, 2027 is published. Would you stand by? If a position opens, standby men are offered it first. You can withdraw at any time before the service.</p>
+<p style="margin:16px 0 8px"><a href="http://localhost:8080/a/TOKEN" style="display:inline-block;padding:14px 28px;background:#1d5c3a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:20px">Stand by: 1st service, 9:30 am</a></p>
+<p style="margin:16px 0 8px"><a href="http://localhost:8080/a/TOKEN" style="display:inline-block;padding:14px 28px;background:#1d5c3a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:20px">Stand by: 2nd service, 11:00 am</a></p>
+<p style="font-size:16px;color:#444">Each button opens a page with one more button. Nothing changes until you press it.</p>
+</body>
+</html>

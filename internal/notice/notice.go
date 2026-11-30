@@ -26,6 +26,15 @@ const (
 	KindReminder = "reminder" // NOT-2: you haven't confirmed yet
 	KindReleased = "released" // ACC-5: confirmation of your release
 
+	// Standby; see standby.go.
+	KindStandbyInvite = "standby-invite" // STB-1: a day's sign-up links
+	KindStandbyJoined = "standby-joined" // STB-2: you're on standby; withdraw link
+
+	// Release and claim; see offer.go.
+	KindOffer   = "offer"        // CRC-3 to CRC-5, NOT-4: a position is open; claim link
+	KindClaimed = "claimed"      // CRC-1: the position is yours, confirmed; release link
+	KindLate    = "late-release" // CRC-7: to administrators and the day-of lead
+
 	// About a whole day's services; see lineups.go.
 	KindSummary   = "deadline-summary" // NOT-3: to administrators at the deadline
 	KindPublished = "lineup-published" // NOT-11: to viewers when published
@@ -36,7 +45,10 @@ const (
 // a man's own notices, or a service date for a day's lineup.
 type Payload struct {
 	AssignmentID int64  `json:"assignment_id,omitempty"`
-	Date         string `json:"date,omitempty"` // YYYY-MM-DD
+	ServiceID    int64  `json:"service_id,omitempty"`
+	OpeningID    int64  `json:"opening_id,omitempty"`
+	ReleasedBy   int64  `json:"released_by,omitempty"` // officer ID (CRC-7)
+	Date         string `json:"date,omitempty"`        // YYYY-MM-DD
 }
 
 // Notice is everything a message needs, independent of channel.
@@ -48,8 +60,15 @@ type Notice struct {
 	Position   roster.Position
 	ConfirmURL string
 	ReleaseURL string
+	ClaimURL   string
 	GuideURL   string
 	Deadline   time.Time // the confirmation deadline (reminder)
+
+	ReleasedBy string   // who released the position (KindLate)
+	Standby    []string // the service's standby volunteers' names (KindLate)
+
+	Signups     []Signup // standby sign-up links (KindStandbyInvite)
+	WithdrawURL string   // KindStandbyJoined
 
 	// For a day's lineup notices (lineups.go).
 	Date    time.Time // the service date, midnight local
@@ -93,6 +112,12 @@ func ChannelFor(person.Person) string { return outbox.Email }
 // EnqueueAssigned queues the NOT-1 notice for an assignment's holder.
 func EnqueueAssigned(ctx context.Context, q outbox.Querier, a lineup.Assignment, now time.Time) (bool, error) {
 	return enqueue(ctx, q, KindAssigned, fmt.Sprintf("assigned:%d:%d", a.ID, a.OfficerID), a.ID, a.OfficerID, now)
+}
+
+// EnqueueClaimed queues the confirmation that a man has claimed a
+// position (CRC-1). claimID keeps the send key unique to this claim.
+func EnqueueClaimed(ctx context.Context, q outbox.Querier, assignmentID, officerID, claimID int64, now time.Time) (bool, error) {
+	return enqueue(ctx, q, KindClaimed, fmt.Sprintf("claimed:%d:%d:%d", assignmentID, officerID, claimID), assignmentID, officerID, now)
 }
 
 // EnqueueReleased queues the confirmation of a release made with the
@@ -161,10 +186,18 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		return Notice{}, fmt.Errorf("%w: %s is inactive", outbox.ErrSkip, o.Name) // NOT-8
 	}
 	switch it.Kind {
-	case KindAssigned, KindReminder, KindReleased:
+	case KindAssigned, KindReminder, KindReleased, KindClaimed:
 		return c.composeAssignment(ctx, tx, it, o, p)
 	case KindSummary, KindPublished, KindFrozen:
 		return c.composeDay(ctx, tx, it, o, p)
+	case KindOffer:
+		return c.composeOffer(ctx, tx, it, o, p)
+	case KindLate:
+		return c.composeLate(ctx, tx, it, o, p)
+	case KindStandbyInvite:
+		return c.composeInvite(ctx, tx, it, o, p)
+	case KindStandbyJoined:
+		return c.composeJoined(ctx, tx, it, o, p)
 	}
 	return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 }
@@ -231,6 +264,20 @@ func (c Composer) composeAssignment(ctx context.Context, tx *sql.Tx, it outbox.I
 			return Notice{}, err
 		}
 		n.ConfirmURL = c.BaseURL + "/a/" + confirm
+		n.ReleaseURL = c.BaseURL + "/a/" + release
+	case KindClaimed:
+		// He took it, confirmed (CRC-1). He gets a release link in case he
+		// can't serve after all.
+		if a.OfficerID != o.Ref.ID || a.State != lineup.Confirmed {
+			return Notice{}, fmt.Errorf("%w: %s no longer holds %s", outbox.ErrSkip, o.Name, a.Position.Code)
+		}
+		if !c.now().Before(starts) {
+			return Notice{}, fmt.Errorf("%w: service has started", outbox.ErrSkip)
+		}
+		release, err := token.New(ctx, tx, a.ID, o.Ref.ID, token.Release, starts)
+		if err != nil {
+			return Notice{}, err
+		}
 		n.ReleaseURL = c.BaseURL + "/a/" + release
 	case KindReleased:
 		// Nothing to check: he released it, and this confirms that.
