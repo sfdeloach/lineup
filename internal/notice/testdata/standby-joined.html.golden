@@ -8,6 +8,7 @@
 <tr><td style="padding:4px 16px 4px 0"><strong>When</strong></td><td>Sunday, January 3, 2027, 9:30 am (1st service)</td></tr>
 </table>
 <p>If a position opens, you'll be among the first offered it, by email. Being on standby doesn't put you in a position.</p>
+<p><a href="http://localhost:8080/guide/standby">What standing by asks of you</a></p>
 <p style="margin:16px 0 8px"><a href="http://localhost:8080/a/TOKEN" style="display:inline-block;padding:14px 28px;background:#ffffff;color:#8a1c1c;text-decoration:none;border:2px solid #8a1c1c;border-radius:6px;font-size:20px">Withdraw from standby</a></p>
 <p style="font-size:16px;color:#444">The button opens a page with one more button. Nothing changes until you press it.</p>
 </body>

@@ -23,6 +23,8 @@ const (
 	// SendFailed: messages that failed for good (NOT-9). Named by
 	// recipient and kind of message only, never an address.
 	SendFailed = "send-failed"
+	// Packet: the fallback packet has nowhere to go (NFR-13).
+	Packet = "packet"
 )
 
 const stamp = "2006-01-02T15:04:05Z"
@@ -68,6 +70,8 @@ func KindName(kind string) string {
 		return "Day-of leads"
 	case SendFailed:
 		return "Messages not sent"
+	case Packet:
+		return "Fallback packet"
 	case "officer-deactivated":
 		return "Officers deactivated"
 	}

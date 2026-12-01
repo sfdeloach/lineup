@@ -25,9 +25,9 @@ a { color: #0b4f8a; }
 .banner { padding: 0.75rem 1rem; border-radius: 6px; border: 2px solid var(--line); }
 .banner.warn { border-color: var(--warn); color: var(--warn); background: #fdf1f1; }
 .alerts li { margin: 0.25rem 0; }
-.small { font-size: 0.8rem; }
+.small { font-size: 1rem; }
 .counts { display: flex; flex-wrap: wrap; gap: 1.25rem; list-style: none; padding: 0; margin: 0; }
-table.lineup { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+table.lineup { width: 100%; border-collapse: collapse; font-size: 1rem; }
 table.lineup th, table.lineup td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
 tr.state-open td { background: #fdf1f1; }
 tr.state-confirmed td:nth-child(3) { color: var(--ok); font-weight: bold; }
@@ -64,11 +64,13 @@ nav.admin a[aria-current="page"], ul.filters a[aria-current="page"] { font-weigh
 .field input[type="date"], .field input[type="time"], .field input[type="number"], .field select {
   display: block; width: 100%; max-width: 28rem; min-height: 2.75rem; padding: 0.4rem 0.6rem;
   font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--muted); border-radius: 4px; }
+.field textarea { display: block; width: 100%; min-height: 12rem; padding: 0.5rem 0.6rem; font: inherit; line-height: 1.5;
+  color: var(--ink); background: #fff; border: 2px solid var(--muted); border-radius: 4px; resize: vertical; }
 .field [aria-invalid="true"] { border-color: var(--warn); }
 .choice { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
 .choice input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--ok); }
 .choice label { font-weight: normal; margin: 0; }
-input:focus-visible, select:focus-visible, .button-link:focus-visible { outline: 3px solid #0b4f8a; outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, .button-link:focus-visible { outline: 3px solid #0b4f8a; outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .button-link { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 1rem; border-radius: 8px;
   background: var(--ok); color: #fff; border: 2px solid var(--ok); text-decoration: none; }
@@ -84,7 +86,7 @@ form.filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 1rem
 form.filter .button { margin: 0 0 1rem; }
 ul.grants li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem;
   padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
-ul.grants .meta { display: block; font-size: 0.9rem; }
+ul.grants .meta { display: block; font-size: 1rem; }
 ul.services li { padding: 0.5rem 0 1rem; border-bottom: 1px solid var(--line); }
 ul.services h3 { margin: 0.5rem 0 0.25rem; font-size: 1.1rem; }
 ul.effects li { margin: 0.25rem 0; }
@@ -108,3 +110,28 @@ table.stack td { overflow-wrap: anywhere; }
 table.roster .field { margin: 0; }
 /* On a phone the select's own label already names the service. */
 table.roster td:has(select)::before { content: none; }
+
+/* Position guides (GEN-9). */
+.guide ol, .guide ul { padding-left: 1.75rem; }
+.guide li { margin: 0.5rem 0; }
+.guide.preview { margin-top: 2rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+
+/* The printable final lineup (DAY-4): black on white, one sheet per
+   service, nothing but the lineup. */
+@media print {
+  html { font-size: 12pt; }
+  body { color: #000; background: #fff; }
+  .skip, header.site, nav.admin, .noprint, .local, .banner, .error-summary { display: none !important; }
+  main { max-width: none; margin: 0; padding: 0; }
+  a { color: #000; text-decoration: none; }
+  .meta { color: #000; }
+  .print-service { break-after: page; page-break-after: always; }
+  .print-service:last-of-type { break-after: auto; page-break-after: auto; }
+  table.stack { display: table; }
+  table.stack thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: table-header-group; }
+  table.stack tbody { display: table-row-group; }
+  table.stack tr { display: table-row; break-inside: avoid; }
+  table.stack th, table.stack td { display: table-cell; border-bottom: 1px solid #000; padding: 0.2rem 0.4rem; }
+  table.stack td::before { content: none; }
+  table.stack caption { display: table-caption; color: #000; }
+}

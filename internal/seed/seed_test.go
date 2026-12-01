@@ -100,7 +100,7 @@ func TestRepoSeedIsInvented(t *testing.T) {
 	}
 	name := regexp.MustCompile(`"name":\s*"([^"]+)"`)
 	for _, m := range name.FindAllStringSubmatch(string(b), -1) {
-		if !regexp.MustCompile(`^(Pastor|Elder|Deacon|Admin|Assistant) [A-Z][a-z]+$`).MatchString(m[1]) {
+		if !regexp.MustCompile(`^((Pastor|Elder|Deacon|Admin|Assistant) [A-Z][a-z]+|Fallback Mailbox)$`).MatchString(m[1]) {
 			t.Errorf("seed name %q is not in the invented 'Title Surname' form", m[1])
 		}
 	}

@@ -51,6 +51,12 @@ func TestPublishQueuesOneNoticePerAssignment(t *testing.T) {
 			}
 			continue
 		}
+		if it.Kind == notice.KindPacket { // NFR-13: to the packet mailbox only
+			if it.To.Kind != person.Staff {
+				t.Errorf("packet to %s", it.To)
+			}
+			continue
+		}
 		if it.Kind == notice.KindStandbyInvite { // STB-1: one per officer for the day
 			invites++
 			if it.To.Kind != person.Officer {

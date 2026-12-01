@@ -36,7 +36,8 @@
 {{range .Services}}
 <section class="service">
   <h2>{{.Detail.When}} · {{.Detail.ServiceName}}</h2>
-  <p><a href="/admin/services/{{.Service.ID}}">Change this lineup<span class="visually-hidden">: {{.Detail.When}}, {{.Detail.ServiceName}}</span></a></p>
+  <p><a href="/admin/services/{{.Service.ID}}">Change this lineup<span class="visually-hidden">: {{.Detail.When}}, {{.Detail.ServiceName}}</span></a> ·
+    <a href="/admin/print/{{.Service.Date}}">Print this date<span class="visually-hidden">: {{.Detail.When}}</span></a></p>
   <p class="meta">Team {{.Service.DeaconTeam}} · {{.Service.Status}}{{if .Service.Frozen}} · frozen{{end}} ·
     {{.Confirmed}} confirmed, {{.Unconfirmed}} unconfirmed, {{.Open}} open</p>
   {{if .Next}}<p class="meta">Next: {{.Next.Kind}}, {{.NextDue}}</p>{{end}}

@@ -3,8 +3,8 @@
 How Lineup's admin screens are built, so each new one works the same way.
 Set in Stage 6 with the people-and-roles screens (officers, staff,
 roles, day-of leads, audit log), and followed by the rosters,
-calendar, unavailability, evening, lineup override, settings and alerts
-screens.
+calendar, unavailability, evening, lineup override, settings, alerts,
+guides and print screens.
 
 ## Where things live
 
@@ -115,6 +115,9 @@ POST → parseForm (64 KB limit, fields trimmed)
   Each box is its own field, `1` when ticked; a problem goes on the
   group's name.
 
+  Longer text is a `textarea` field, built the same way:
+  `{{template "textarea" (field .Form "body" "Guide text" "" | required | hint "…")}}`.
+
   A select can also take labelled groups of choices (`Field.Groups`,
   shown as `<optgroup>`), such as standby men before everyone else.
 
@@ -126,6 +129,16 @@ POST → parseForm (64 KB limit, fields trimmed)
   Mobiles show as `(407) 555-0101` with a `tel:` link. No officer or
   viewer page shows either, apart from the CRC-7 call card (a test
   checks this). Alerts and audit entries never hold them.
+
+## Printing
+
+A page meant for paper (the final lineup, DAY-4) uses the normal layout
+and the `@media print` rules in `app.css`: the header, nav, skip link,
+banners and anything marked `noprint` (or the `local` note) are hidden,
+text is black on white, tables print as tables even where the phone
+layout turns them into cards, and each `print-service` section starts a
+new sheet. Paper may be left lying about, so a printed page shows names
+only, never an email or phone number.
 
 ## Accessibility baseline (NFR-2)
 

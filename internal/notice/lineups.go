@@ -56,6 +56,7 @@ type Row struct {
 	Name     string // "" when open
 	Status   string // "Confirmed", "Unconfirmed", "Open"
 	Wide     bool   // an evening position: its name is longer
+	Trays    string // "1 bread, 2 wine"; "" for evening positions (GEN-7)
 }
 
 // Padded is the position name padded to line up a plain-text table.
@@ -81,10 +82,17 @@ func roleFor(kind string) access.Role {
 // EnqueueDay queues a day's notice (KindSummary, KindPublished or
 // KindFrozen) to everyone now holding the role it is for, one message
 // each (NOT-6). The send key is per day per person, so the services on
-// one date share one message. It returns the number queued.
+// one date share one message. It returns the number queued. With
+// KindFrozen, each day-of lead also gets his final lineup (DAY-4,
+// EnqueueLeadDay), not counted.
 func EnqueueDay(ctx context.Context, q outbox.Querier, kind, date string, now time.Time) (int, error) {
 	if kind != KindSummary && kind != KindPublished && kind != KindFrozen {
 		return 0, fmt.Errorf("notice: %q is not a day notice", kind)
+	}
+	if kind == KindFrozen {
+		if _, err := EnqueueLeadDay(ctx, q, date, now); err != nil {
+			return 0, err
+		}
 	}
 	ps, err := access.Holders(ctx, q, roleFor(kind))
 	if err != nil {
@@ -133,7 +141,7 @@ func (c Composer) composeDay(ctx context.Context, tx *sql.Tx, it outbox.Item, o 
 		if s.Status == lineup.Cancelled || (it.Kind == KindPublished && s.Status != lineup.Published) {
 			continue
 		}
-		l, err := dayLineup(ctx, tx, s)
+		l, err := DayLineup(ctx, tx, s)
 		if err != nil {
 			return Notice{}, err
 		}
@@ -151,7 +159,11 @@ func (c Composer) composeDay(ctx context.Context, tx *sql.Tx, it outbox.Item, o 
 	return n, nil
 }
 
-func dayLineup(ctx context.Context, tx *sql.Tx, s lineup.Service) (Lineup, error) {
+// DayLineup is one service's lineup with names only (ACC-7): every
+// position with its man, status and trays, the standby list and the
+// day-of lead. The day notices, the printable lineup (DAY-4) and the
+// fallback packet (NFR-13) all show it.
+func DayLineup(ctx context.Context, tx outbox.Querier, s lineup.Service) (Lineup, error) {
 	starts, err := s.StartsAt()
 	if err != nil {
 		return Lineup{}, err
@@ -172,6 +184,9 @@ func dayLineup(ctx context.Context, tx *sql.Tx, s lineup.Service) (Lineup, error
 	}
 	for _, a := range as {
 		r := Row{Code: a.Position.Code, Position: a.Position.Name(), Name: a.Name, Wide: a.Position.Spot != ""}
+		if a.Position.HasTrays() {
+			r.Trays = Notice{Position: a.Position}.Trays()
+		}
 		switch a.State {
 		case lineup.Confirmed:
 			r.Status = "Confirmed"

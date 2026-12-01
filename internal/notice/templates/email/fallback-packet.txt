@@ -1,0 +1,19 @@
+{{define "fallback-packet.subject"}}Communion fallback packet, {{.Date.Format "Mon Jan 2, 2006"}}{{end}}
+
+{{define "fallback-packet.text"}}
+This is Lineup's fallback packet, sent because {{.PacketWhy}}.
+It is as of {{.Date.Format "Monday, January 2, 2006, 3:04 pm"}}, Eastern.
+
+Attached:
+  packet.html   to read or print: officers with contact details, both
+                base rosters, the next {{len .Packet.Lineups}} lineups and the rotation order
+  officers.csv, rosters.csv, lineups.csv, rotation.csv
+                the same lists as spreadsheets
+
+It holds the contact details of {{len .Packet.Officers}} officers.
+Keep it in this restricted mailbox only, and delete copies older
+than 30 days.
+
+If Lineup can't be used, any elder can run Communion by email from
+this packet.
+{{end}}

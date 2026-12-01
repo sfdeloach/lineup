@@ -21,9 +21,10 @@ import (
 
 type rolesData struct {
 	Page
-	Admins, Viewers []access.GrantRow
-	CanAdmin        []Option // active people without the admin role
-	CanView         []Option // active staff without the viewer role
+	Admins, Viewers, Packets []access.GrantRow
+	CanAdmin                 []Option // active people without the admin role
+	CanView                  []Option // active staff without the viewer role
+	CanPacket                []Option // active staff without the packet role (NFR-13)
 }
 
 // KindName is "officer" or "staff", for reading.
@@ -46,10 +47,13 @@ func (s *Server) rolesPage(w http.ResponseWriter, r *http.Request, status int, f
 	has := map[string]bool{}
 	for _, g := range gs {
 		has[string(g.Role)+" "+g.Holder.Ref.String()] = true
-		if g.Role == access.Admin {
+		switch g.Role {
+		case access.Admin:
 			d.Admins = append(d.Admins, g)
-		} else {
+		case access.Viewer:
 			d.Viewers = append(d.Viewers, g)
+		case access.Packet:
+			d.Packets = append(d.Packets, g)
 		}
 	}
 	ss, err := staff.List(ctx, s.DB)
@@ -64,6 +68,7 @@ func (s *Server) rolesPage(w http.ResponseWriter, r *http.Request, status int, f
 	}
 	d.CanAdmin = []Option{{"", "Choose a person"}}
 	d.CanView = []Option{{"", "Choose a staff member"}}
+	d.CanPacket = []Option{{"", "Choose a staff record"}}
 	for _, x := range ss {
 		ref := person.StaffRef(x.ID).String()
 		if !x.Active {
@@ -74,6 +79,9 @@ func (s *Server) rolesPage(w http.ResponseWriter, r *http.Request, status int, f
 		}
 		if !has["viewer "+ref] {
 			d.CanView = append(d.CanView, Option{ref, x.Name})
+		}
+		if !has["packet "+ref] {
+			d.CanPacket = append(d.CanPacket, Option{ref, x.Name})
 		}
 	}
 	for _, o := range os {
@@ -121,6 +129,9 @@ func (s *Server) roleGrant(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, access.ErrViewerNotStaff):
 		s.rolesPage(w, r, http.StatusUnprocessableEntity, nil, "Only staff can be viewers. Officers already see the lineup.")
+		return
+	case errors.Is(err, access.ErrPacketNotStaff):
+		s.rolesPage(w, r, http.StatusUnprocessableEntity, nil, "Only a staff record can receive the fallback packet. Add the mailbox on the Staff page first.")
 		return
 	case errors.Is(err, person.ErrNotFound):
 		s.rolesPage(w, r, http.StatusUnprocessableEntity, nil, "That person wasn't found.")
@@ -348,6 +359,8 @@ func (auditData) What(e audit.Entry) string {
 		return "Day-of lead: " + e.Subject
 	case audit.Setting:
 		return "Setting " + e.Subject
+	case audit.Guide:
+		return "Guide: " + e.Subject
 	}
 	return e.Subject
 }

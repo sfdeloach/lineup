@@ -1,5 +1,19 @@
 {{define "content"}}
 <h1>{{.Title}}</h1>
 {{template "detail" .Detail}}
-<p class="note">The full written guide for this position (sections served and the serving steps) is still being prepared.</p>
+<section class="guide" aria-labelledby="guide-shared">
+<h2 id="guide-shared">{{.Guide.Shared.Title}}</h2>
+{{template "blocks" .Guide.Shared.Blocks}}
+</section>
+{{with .Guide.Own}}
+<section class="guide" aria-labelledby="guide-own">
+<h2 id="guide-own">{{.Title}}</h2>
+{{template "blocks" .Blocks}}
+</section>
 {{end}}
+{{end}}
+
+{{define "blocks"}}{{range .}}{{if eq .Kind "ol"}}<ol>{{range .Items}}<li>{{.}}</li>{{end}}</ol>
+{{else if eq .Kind "ul"}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>
+{{else}}<p>{{.Text}}</p>
+{{end}}{{end}}{{end}}

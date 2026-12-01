@@ -16,7 +16,9 @@ import (
 	"github.com/sfdeloach/lineup/internal/admin"
 	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/check"
+	"github.com/sfdeloach/lineup/internal/guide"
 	"github.com/sfdeloach/lineup/internal/lineup"
+	"github.com/sfdeloach/lineup/internal/officer"
 )
 
 // The admin screens follow the conventions in docs/ADMIN-UI.md:
@@ -37,7 +39,7 @@ var adminPages = func() map[string]*template.Template {
 	for _, name := range []string{"admin", "officers", "officer", "deactivate", "staff-list", "staff", "roles", "leads", "audit",
 		"rosters", "homes", "calendar", "occasion", "ligonier", "calendar-confirm",
 		"unavailability", "unavailable", "unavailable-confirm", "evening-list", "evening", "evening-confirm", "rotation",
-		"service", "position", "override-confirm", "settings", "alerts"} {
+		"service", "position", "override-confirm", "settings", "alerts", "guides", "guide-edit", "print"} {
 		m[name] = template.Must(template.New("").Funcs(adminFuncs).ParseFS(templateFS,
 			"templates/layout.html", "templates/admin-parts.html", "templates/"+name+".html"))
 	}
@@ -140,6 +142,8 @@ var done = map[string]string{
 	"resumed":             "Messages resumed. Held messages are being sent, except any that no longer apply.",
 	"alert-seen":          "Alert marked seen.",
 	"alerts-seen":         "Alerts marked seen.",
+	"guide-saved":         "Guide saved. Anyone opening the guide now sees it.",
+	"guide-reset":         "Guide reset to Lineup's text.",
 }
 
 func (s *Server) page(r *http.Request, title, section string) Page {
@@ -357,8 +361,11 @@ var adminFuncs = template.FuncMap{
 	},
 	"rebuildData": func(ss []lineup.Service, back string) rebuildData { return rebuildData{ss, back} },
 	"grantList":   func(rows []access.GrantRow, role string) grantList { return grantList{rows, role} },
-	"phone":       displayMobile,
-	"tel":         func(m string) template.URL { return template.URL("tel:" + m) },
+	"guideTable": func(caption string, ps []guide.Part, d *guidesData) guideTable {
+		return guideTable{caption, ps, d}
+	},
+	"phone": displayMobile,
+	"tel":   func(m string) template.URL { return template.URL("tel:" + m) },
 	"when": func(s lineup.Service) string {
 		t, err := s.StartsAt()
 		if err != nil {
@@ -380,12 +387,7 @@ var adminFuncs = template.FuncMap{
 func eastern(t time.Time) string { return t.In(lineup.Zone).Format("Mon Jan 2, 3:04 pm") }
 
 // displayMobile shows an E.164 number for reading: "(407) 555-0101".
-func displayMobile(m string) string {
-	if len(m) == 12 && strings.HasPrefix(m, "+1") {
-		return "(" + m[2:5] + ") " + m[5:8] + "-" + m[8:]
-	}
-	return m
-}
+func displayMobile(m string) string { return officer.DisplayMobile(m) }
 
 func asCheck(err error) (*check.Error, bool) {
 	var ce *check.Error
@@ -470,6 +472,13 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	r("GET /admin/alerts", s.alertsShow)
 	r("POST /admin/alerts/ack-kind", s.alertAckKind)
 	r("POST /admin/alerts/{id}/ack", s.alertAck)
+
+	r("GET /admin/print/{date}", s.printDate)
+
+	r("GET /admin/guides", s.guidesList)
+	r("GET /admin/guides/{key}", s.guideShow)
+	r("POST /admin/guides/{key}", s.guideSave)
+	r("POST /admin/guides/{key}/reset", s.guideReset)
 }
 
 type navItem struct {

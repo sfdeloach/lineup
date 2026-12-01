@@ -12,6 +12,7 @@
     {{template "navlink" (navItem .Section "unavailability" "/admin/unavailability" "Unavailability")}}
     {{template "navlink" (navItem .Section "calendar" "/admin/calendar" "Calendar")}}
     {{template "navlink" (navItem .Section "evening" "/admin/evening" "Evening")}}
+    {{template "navlink" (navItem .Section "guides" "/admin/guides" "Guides")}}
     {{template "navlink" (navItem .Section "alerts" "/admin/alerts" "Alerts")}}
     {{template "navlink" (navItem .Section "settings" "/admin/settings" "Settings")}}
     {{template "navlink" (navItem .Section "audit" "/admin/audit" "Audit log")}}
@@ -26,7 +27,7 @@
 
 {{/* The banner after a change, and the notice that this is local only. */}}
 {{define "status"}}
-<p class="note">Local access only: these screens have no sign-in yet.</p>
+<p class="note local">Local access only: these screens have no sign-in yet.</p>
 {{with .Done}}<p class="banner ok" role="status">{{.}}</p>{{end}}
 {{with .Problem}}<div class="banner warn" role="alert"><p><strong>That wasn't done.</strong> {{.}}</p></div>{{end}}
 {{with .Form}}{{if .Problems}}
@@ -43,6 +44,15 @@
   {{with .Hint}}<p class="hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
   {{with .Error}}<p class="error" id="{{$.ID}}-error"><strong>Error:</strong> {{.}}</p>{{end}}
   <input id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{with .Autocomplete}} autocomplete="{{.}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{with .Describe}} aria-describedby="{{.}}"{{end}}>
+</div>
+{{end}}
+
+{{define "textarea"}}
+<div class="field{{if .Error}} invalid{{end}}">
+  <label for="{{.ID}}">{{.Label}}{{if .Required}} <span class="req">(required)</span>{{end}}</label>
+  {{with .Hint}}<p class="hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
+  {{with .Error}}<p class="error" id="{{$.ID}}-error"><strong>Error:</strong> {{.}}</p>{{end}}
+  <textarea id="{{.ID}}" name="{{.Name}}" rows="16"{{if .Error}} aria-invalid="true"{{end}}{{with .Describe}} aria-describedby="{{.}}"{{end}}>{{.Value}}</textarea>
 </div>
 {{end}}
 

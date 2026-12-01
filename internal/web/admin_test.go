@@ -420,6 +420,38 @@ func TestRolesScreen(t *testing.T) {
 	}
 }
 
+// NFR-13: the fallback packet's mailbox is a staff record given the
+// packet role on the Roles screen; an officer is refused; the grant is
+// audited.
+func TestRolesScreenPacket(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	_, body := f.get(t, "/admin/roles")
+	contains(t, body, "Fallback packet mailbox", "Send the fallback packet to", "delete messages older than 30 days")
+	able := person.OfficerRef(f.officer(t, "Elder Able").ID).String()
+	code, _, body := f.post(t, "/admin/roles", url.Values{"role": {"packet"}, "person": {able}})
+	if code != http.StatusUnprocessableEntity || !strings.Contains(body, "Only a staff record can receive the fallback packet") {
+		t.Errorf("officer as packet mailbox: %d", code)
+	}
+	// The seed's mailbox is replaced by another staff record.
+	box, _ := staff.ByName(ctx, f.d, "Fallback Mailbox")
+	code, h, _ := f.post(t, "/admin/roles/revoke", url.Values{"role": {"packet"}, "person": {person.StaffRef(box.ID).String()}})
+	wantRedirect(t, code, h, "/admin/roles?done=revoked")
+	ford, _ := staff.ByName(ctx, f.d, "Assistant Ford")
+	code, h, _ = f.post(t, "/admin/roles", url.Values{"role": {"packet"}, "person": {person.StaffRef(ford.ID).String()}})
+	wantRedirect(t, code, h, "/admin/roles?done=granted")
+	hs, _ := access.Holders(ctx, f.d, access.Packet)
+	if len(hs) != 1 || hs[0].Name != "Assistant Ford" {
+		t.Errorf("packet holders = %+v", hs)
+	}
+	es, _ := audit.List(ctx, f.d, 1)
+	if es[0].Action != "grant packet" || strings.Contains(es[0].Detail, "@") {
+		t.Errorf("audit %+v", es[0])
+	}
+	code, h, _ = f.post(t, "/admin/roles/revoke", url.Values{"role": {"packet"}, "person": {person.StaffRef(ford.ID).String()}})
+	wantRedirect(t, code, h, "/admin/roles?done=revoked")
+}
+
 // DAY-1: the default lead and each service's own lead are set from the
 // screen, with a warning when a lead has no mobile (CRC-7).
 func TestLeadsScreen(t *testing.T) {

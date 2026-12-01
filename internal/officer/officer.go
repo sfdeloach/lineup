@@ -280,3 +280,24 @@ func nullable(s string) any {
 	}
 	return s
 }
+
+// Name is the office for reading: "Pastor (TE)", "Elder (RE)" or "Deacon".
+func (o Office) Name() string {
+	switch o {
+	case TE:
+		return "Pastor (TE)"
+	case RE:
+		return "Elder (RE)"
+	case Deacon:
+		return "Deacon"
+	}
+	return string(o)
+}
+
+// DisplayMobile shows a stored E.164 number for reading: "(407) 555-0101".
+func DisplayMobile(m string) string {
+	if len(m) == 12 && strings.HasPrefix(m, "+1") {
+		return "(" + m[2:5] + ") " + m[5:8] + "-" + m[8:]
+	}
+	return m
+}

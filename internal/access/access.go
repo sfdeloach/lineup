@@ -24,12 +24,16 @@ const (
 	Admin Role = "admin"
 	// Viewer is granted to staff only (OFF-9): read-only lineup.
 	Viewer Role = "viewer"
+	// Packet is granted to staff only: the restricted mailbox that
+	// receives the fallback packet (NFR-13). It allows no action in
+	// Lineup; it only says where the packet goes.
+	Packet Role = "packet"
 	// Officer is not granted: every active officer holds it.
 	Officer Role = "officer"
 )
 
 // Granted reports whether a role is held by grant rather than derived.
-func (r Role) Granted() bool { return r == Admin || r == Viewer }
+func (r Role) Granted() bool { return r == Admin || r == Viewer || r == Packet }
 
 var (
 	// ErrLastAdmin is returned when a change would leave no active
@@ -37,6 +41,9 @@ var (
 	ErrLastAdmin = errors.New("access: the last administrator can't be removed")
 	// ErrViewerNotStaff is returned when granting viewer to an officer (OFF-9).
 	ErrViewerNotStaff = errors.New("access: only staff can be viewers")
+	// ErrPacketNotStaff is returned when granting packet to an officer:
+	// the packet's mailbox is a staff record (NFR-13).
+	ErrPacketNotStaff = errors.New("access: only a staff record can be the packet mailbox")
 	// ErrUnknownRole is returned for a role that can't be granted.
 	ErrUnknownRole = errors.New("access: unknown role")
 	// ErrNoGrant is returned when revoking a role the person doesn't hold.
@@ -66,6 +73,9 @@ func Grant(ctx context.Context, q person.Querier, p person.Ref, role Role, by st
 	}
 	if role == Viewer && p.Kind != person.Staff {
 		return ErrViewerNotStaff
+	}
+	if role == Packet && p.Kind != person.Staff {
+		return ErrPacketNotStaff
 	}
 	if _, err := person.Lookup(ctx, q, p); err != nil {
 		return err

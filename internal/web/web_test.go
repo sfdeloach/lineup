@@ -217,13 +217,35 @@ func TestBadLinks(t *testing.T) {
 	}
 }
 
+// GEN-9: a guide shows the trays, the shared part, then the position's
+// own part; the standby guide has no position.
 func TestGuide(t *testing.T) {
 	f := newFx(t)
 	code, _, body := f.do(t, "GET", "/guide/W9", "")
 	if code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	want(t, body, "Wayside 9", "2 bread, 2 wine")
+	want(t, body, "Wayside 9", "2 bread, 2 wine", "positions 1 to 9 (the stack)", "<ol>",
+		"Line up at the back", "sections marked 9")
+	checkA11y(t, "/guide/W9", body)
+
+	_, _, body = f.do(t, "GET", "/guide/LT", "")
+	want(t, body, "Lakeside transept", "Evening service", "pastor in the pulpit")
+	if strings.Contains(body, "bread") {
+		t.Error("evening guide shows trays")
+	}
+	checkA11y(t, "/guide/LT", body)
+
+	_, _, body = f.do(t, "GET", "/guide/L10", "")
+	want(t, body, "cry rooms", "audio and sound booths", "<ul>")
+
+	code, _, body = f.do(t, "GET", "/guide/standby", "")
+	if code != http.StatusOK {
+		t.Fatalf("standby: status %d", code)
+	}
+	want(t, body, "Guide for standing by", "Thank you for standing by")
+	checkA11y(t, "/guide/standby", body)
+
 	if code, _, _ := f.do(t, "GET", "/guide/X99", ""); code != http.StatusNotFound {
 		t.Errorf("unknown position: status %d", code)
 	}

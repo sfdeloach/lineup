@@ -58,6 +58,10 @@ func Publish(ctx context.Context, d *sql.DB, day string, now time.Time) (int, er
 	if _, err := notice.EnqueueStandbyInvites(ctx, tx, day, now); err != nil {
 		return 0, err
 	}
+	// The fallback packet follows (NFR-13).
+	if err := queuePacket(ctx, tx, notice.PacketPublish, day, now); err != nil {
+		return 0, err
+	}
 	return queued, tx.Commit()
 }
 

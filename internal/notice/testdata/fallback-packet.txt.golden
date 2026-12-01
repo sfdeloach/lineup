@@ -1,0 +1,15 @@
+This is Lineup's fallback packet, sent because a date's lineups were published.
+It is as of Thursday, December 24, 2026, 10:00 am, Eastern.
+
+Attached:
+  packet.html   to read or print: officers with contact details, both
+                base rosters, the next 2 lineups and the rotation order
+  officers.csv, rosters.csv, lineups.csv, rotation.csv
+                the same lists as spreadsheets
+
+It holds the contact details of 45 officers.
+Keep it in this restricted mailbox only, and delete copies older
+than 30 days.
+
+If Lineup can't be used, any elder can run Communion by email from
+this packet.

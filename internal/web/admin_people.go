@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/admin"
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/officer"
+	"github.com/sfdeloach/lineup/internal/packet"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/staff"
 	"github.com/sfdeloach/lineup/internal/unavail"
@@ -76,17 +76,7 @@ func (s *Server) officerList(w http.ResponseWriter, r *http.Request) {
 // OfficeName is how an office reads on screen.
 func (officerListData) OfficeName(o officer.Office) string { return officeName(o) }
 
-func officeName(o officer.Office) string {
-	switch o {
-	case officer.TE:
-		return "Pastor (TE)"
-	case officer.RE:
-		return "Elder (RE)"
-	case officer.Deacon:
-		return "Deacon"
-	}
-	return string(o)
-}
+func officeName(o officer.Office) string { return o.Name() }
 
 type officerData struct {
 	Page
@@ -326,12 +316,7 @@ func (s *Server) officerCSV(w http.ResponseWriter, r *http.Request) {
 // safeCell stops a spreadsheet reading a cell as a formula: one that
 // starts with = + - @ or a tab or return gets a leading apostrophe.
 // Mobiles are written as "(407) 555-0101", so they never need it.
-func safeCell(v string) string {
-	if v != "" && strings.ContainsRune("=+-@\t\r", rune(v[0])) {
-		return "'" + v
-	}
-	return v
-}
+func safeCell(v string) string { return packet.SafeCell(v) }
 
 // Staff (OFF-1, OFF-9): name and email only.
 

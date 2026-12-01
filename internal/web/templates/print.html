@@ -1,0 +1,31 @@
+{{define "content"}}
+<p class="back noprint"><a href="/admin">Back to the lineups</a></p>
+<h1>{{.Title}}</h1>
+{{template "status" .}}
+<p class="note noprint">Print this page from your browser. Each service prints on its own sheet, with names only.</p>
+{{range .Lineups}}
+<section class="print-service" aria-labelledby="svc-{{.Service.ID}}">
+<h2 id="svc-{{.Service.ID}}">{{.Name}}</h2>
+<p class="meta">{{$.State .}} · Day-of lead: {{if .Lead}}{{.Lead}}{{else}}none set{{end}}{{if .Evening}} · Preacher: {{if .Preacher}}{{.Preacher}}{{else}}not entered yet{{end}}{{end}}</p>
+<table class="stack print">
+  <caption>Positions, {{.Name}}</caption>
+  <thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th>{{if not .Evening}}<th scope="col">Trays</th>{{end}}</tr></thead>
+  <tbody>
+  {{$ev := .Evening}}
+  {{range .Rows}}
+    <tr>
+      <th scope="row" data-label="Position">{{.Position}} ({{.Code}})</th>
+      <td data-label="Officer">{{if .Name}}{{.Name}}{{else}}<strong>OPEN</strong>{{end}}</td>
+      <td data-label="Status">{{.Status}}</td>
+      {{if not $ev}}<td data-label="Trays">{{.Trays}}</td>{{end}}
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{if .Evening}}<p>Deacon assistants: Arranged by the on-duty deacon team.</p>{{end}}
+<h3>Standby</h3>
+{{if .Standby}}<ol>{{range .Standby}}<li>{{.}}</li>{{end}}</ol>{{else}}<p>Nobody on standby.</p>{{end}}
+<p class="meta">{{$.Date}} · as of {{$.AsOf}}</p>
+</section>
+{{end}}
+{{end}}

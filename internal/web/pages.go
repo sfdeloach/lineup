@@ -8,6 +8,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/evening"
+	"github.com/sfdeloach/lineup/internal/guide"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
@@ -22,22 +23,32 @@ import (
 
 // guideData is a position guide page.
 type guideData struct {
-	Title    string
-	Position roster.Position
-	Detail   *notice.Notice
+	Title  string
+	Guide  guide.Guide
+	Detail *notice.Notice // the position and its trays; nil for standby
 }
 
-// guide shows a position's guide. The written guides (GEN-9) aren't
-// built yet; for now it shows the position and its trays.
+// guide shows a position's written guide (GEN-9): its trays, the part
+// it shares with similar positions, then its own part. /guide/standby is
+// the guide for standing by. Anyone with the link may read a guide, so
+// it never names anyone.
 func (s *Server) guide(w http.ResponseWriter, r *http.Request) {
-	p, err := roster.PositionByCode(r.Context(), s.DB, r.PathValue("code"))
-	if err != nil {
+	g, err := guide.For(r.Context(), s.DB, r.PathValue("code"))
+	if errors.Is(err, guide.ErrNoPart) {
 		s.message(w, http.StatusNotFound, messageData{Heading: "No such position",
 			Body: "There is no position with that number.", Tone: "warn"})
 		return
 	}
-	n := &notice.Notice{Position: p}
-	s.render(w, http.StatusOK, "guide", guideData{Title: "Position guide: " + n.PositionName(), Position: p, Detail: n})
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	d := guideData{Title: "Guide for standing by", Guide: g}
+	if g.Position != nil {
+		d.Detail = &notice.Notice{Position: *g.Position}
+		d.Title = "Position guide: " + d.Detail.PositionName()
+	}
+	s.render(w, http.StatusOK, "guide", d)
 }
 
 // adminService is one service on the administrator page.

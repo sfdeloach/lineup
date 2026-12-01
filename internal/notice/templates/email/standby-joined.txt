@@ -10,6 +10,9 @@ Thank you. You are on standby for Communion:
 If a position opens, you'll be among the first offered it, by email.
 Being on standby doesn't put you in a position.
 
+What standing by asks of you:
+{{.GuideURL}}
+
 If you can't stand by after all, withdraw here:
 {{.WithdrawURL}}
 {{end}}

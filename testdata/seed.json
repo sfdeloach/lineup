@@ -54,11 +54,13 @@
   "staff": [
     {"name": "Admin Avery",     "email": "admin.avery@example.org"},
     {"name": "Assistant Ford",  "email": "assistant.ford@example.org"},
-    {"name": "Assistant Reyes", "email": "assistant.reyes@example.org"}
+    {"name": "Assistant Reyes", "email": "assistant.reyes@example.org"},
+    {"name": "Fallback Mailbox", "email": "fallback.packet@example.org"}
   ],
   "roles": {
     "admin":  ["Admin Avery"],
-    "viewer": ["Assistant Ford", "Assistant Reyes"]
+    "viewer": ["Assistant Ford", "Assistant Reyes"],
+    "packet": ["Fallback Mailbox"]
   },
   "day_of_lead": "Elder Able",
 

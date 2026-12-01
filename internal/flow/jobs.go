@@ -149,6 +149,16 @@ func afterDay(ctx context.Context, tx *sql.Tx, s lineup.Service, kind string, no
 		}
 		notes = append(notes, fmt.Sprintf("queued %d %s", n, k))
 	}
+	// The fallback packet follows each date's publishing and freezing (NFR-13).
+	reason := notice.PacketPublish
+	if kind == scheduler.Deadline {
+		reason = notice.PacketFreeze
+	}
+	if kind == scheduler.Publish || kind == scheduler.Deadline {
+		if err := queuePacket(ctx, tx, reason, s.Date, now); err != nil {
+			return "", err
+		}
+	}
 	if kind == scheduler.Publish {
 		// Once the whole date is published, invite standby volunteers (STB-1).
 		n, err := notice.EnqueueStandbyInvites(ctx, tx, s.Date, now)
@@ -173,7 +183,8 @@ func joinNotes(notes []string, more string) string {
 // (ACC-8), evening services not entered are reminded (GEN-5), the REs
 // who served in evening services that have started move to the back of
 // the rotation order (EVE-4), and unavailability that has ended is
-// deleted (OFF-7).
+// deleted (OFF-7). The fallback packet goes out if a week has passed
+// since the last one (NFR-13).
 func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 	return func(ctx context.Context, now time.Time) error {
 		if _, err := offer.Sweep(ctx, d, now); err != nil {
@@ -193,6 +204,9 @@ func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 			return err
 		}
 		if err := alertDigest(ctx, d, now); err != nil {
+			return err
+		}
+		if err := packetWeekly(ctx, d, now); err != nil {
 			return err
 		}
 		_, err = unavail.Prune(ctx, d, now.In(lineup.Zone).Format(lineup.DateLayout))

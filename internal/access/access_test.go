@@ -264,7 +264,7 @@ func TestGrants(t *testing.T) {
 	for _, g := range gs {
 		got = append(got, string(g.Role)+" "+g.Holder.Name)
 	}
-	want := "admin Admin Avery, viewer Assistant Ford, viewer Assistant Reyes"
+	want := "admin Admin Avery, packet Fallback Mailbox, viewer Assistant Ford, viewer Assistant Reyes"
 	if strings.Join(got, ", ") != want {
 		t.Errorf("Grants = %v, want %s", got, want)
 	}
@@ -316,5 +316,62 @@ func TestSeesService(t *testing.T) {
 	}
 	if sees(p.deacon, eveningSvc) || sees(person.StaffRef(999), morning) {
 		t.Error("released deacon, or unknown person, sees it")
+	}
+}
+
+// NFR-13: the packet role goes to a staff record only, allows nothing in
+// Lineup, and its holders are listed for the packet to be sent to.
+func TestPacketRole(t *testing.T) {
+	ctx := context.Background()
+	d, p := fixture(t)
+	if err := access.Grant(ctx, d, p.elder, access.Packet, "system"); !errors.Is(err, access.ErrPacketNotStaff) {
+		t.Errorf("officer granted packet: %v", err)
+	}
+	if _, err := d.Exec(`INSERT INTO role_grants (role, officer_id, granted_by) VALUES ('packet', ?, 'x')`, p.elder.ID); err == nil {
+		t.Error("the database let an officer hold packet")
+	}
+	grant(t, d, p.quinn, access.Packet)
+	if !has(t, d, p.quinn, access.Packet) {
+		t.Error("staff not granted packet")
+	}
+	for _, a := range []access.Action{access.ViewLineup, access.EditLineup, access.SeeContacts, access.ServeCommunion} {
+		if ok, _ := access.Can(ctx, d, p.quinn, a); ok {
+			t.Errorf("packet holder may %s", a)
+		}
+	}
+	hs, err := access.Holders(ctx, d, access.Packet)
+	if err != nil || len(hs) != 1 || hs[0].Ref != p.quinn {
+		t.Errorf("holders: %v %v", hs, err)
+	}
+	if err := access.Revoke(ctx, d, p.quinn, access.Packet); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ACC-3: the last-administrator rules survive the rebuild of role_grants
+// for the packet role (migration 0028), and foreign keys still hold.
+func TestLastAdminAfterPacketMigration(t *testing.T) {
+	ctx := context.Background()
+	d, p := fixture(t)
+	grant(t, d, p.avery, access.Admin)
+	if err := access.Revoke(ctx, d, p.avery, access.Admin); !errors.Is(err, access.ErrLastAdmin) {
+		t.Errorf("revoke last admin: %v", err)
+	}
+	if err := access.SetActive(ctx, d, p.avery, false); !errors.Is(err, access.ErrLastAdmin) {
+		t.Errorf("deactivate last admin: %v", err)
+	}
+	if _, err := d.Exec(`DELETE FROM staff WHERE id = ?`, p.avery.ID); err == nil || !strings.Contains(err.Error(), "last administrator") {
+		t.Errorf("delete last admin: %v", err)
+	}
+	if _, err := d.Exec(`UPDATE role_grants SET role = 'viewer'`); err == nil {
+		t.Error("a grant was edited")
+	}
+	rows, err := d.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		t.Error("foreign key check failed")
 	}
 }

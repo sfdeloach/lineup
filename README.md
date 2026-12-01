@@ -69,9 +69,24 @@ any single-date changes. The default times are settings
 (`morning_times`, `evening_at`, `maundy_at`).
 
 The seed holds invented officers and base rosters, plus staff (people who
-aren't officers): one administrator and two viewers, held as role grants,
-and a default day-of lead. The administrator gets the deadline summary,
-and viewers get the published and final lineups.
+aren't officers): one administrator, two viewers and the fallback
+packet's mailbox, held as role grants, and a default day-of lead. The
+administrator gets the deadline summary, viewers get the published and
+final lineups, and the day-of lead gets the final lineup of the services
+he leads.
+
+Each position email links to the position's guide (`/guide/L3`; the
+standby emails link to `/guide/standby`): its trays, the steps it shares
+with similar positions, and its own sections and duties. The text
+shipped is an invented placeholder written by position; the
+administrator replaces it on the Guides screen.
+
+The **fallback packet** goes to the mailbox holding the packet role
+whenever a date's lineups publish or freeze, and at least once a week:
+a printable `packet.html` (officers with contact details, both base
+rosters, the next three lineups and the rotation order) and the same
+lists as four CSV files. Lineup keeps no copy. Set the mailbox itself to
+delete messages older than 30 days.
 
 `serve` also runs the scheduler. Every minute it publishes lineups 10
 days before at 9:00 am, reminds unconfirmed men 4 days before at 9:00 am,
@@ -191,6 +206,16 @@ The settings, pause switch and alerts are on the admin screens too.
     deacons are never invited, offered or able to claim evening
     positions themselves. When a lineup publishes, the administrator is
     alerted if its day-of lead is unavailable for it.
+  - **Print:** each date's final lineup, one sheet per service, names
+    only (`/admin/print/2027-01-03`, linked from Lineups and each
+    service's page). Print it from the browser.
+  - **Guides:** every position guide part: the four shared parts (the
+    morning stack's steps, position 10, the evening service, standing
+    by) and each position's own part. Edit one as plain text, with a
+    blank line between paragraphs and lines starting `1.` or `- ` for
+    steps and bullets, or reset it to Lineup's text.
+  - **Roles:** besides administrators and viewers, the staff record of
+    the restricted mailbox that receives the fallback packet.
   - **Alerts:** open alerts by kind, each marked seen on its own or with
     the rest of its kind, and the latest seen. An email that fails for
     good (after its retries) raises an alert naming who it was for and
@@ -204,7 +229,7 @@ The settings, pause switch and alerts are on the admin screens too.
     Services already generated keep their times.
   - **Audit log:** every change to people (including unavailability),
     roles, leads, rosters, the calendar, evening entries, the rotation
-    order and settings,
+    order, settings and guides (never the guide text),
     kept 12 months (`audit_months`), with names but never contact
     details. `go run ./cmd/lineup audit` lists it too.
 

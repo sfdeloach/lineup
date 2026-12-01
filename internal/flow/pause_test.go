@@ -3,6 +3,7 @@ package flow_test
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,12 +79,15 @@ func TestPauseHoldsMessages(t *testing.T) {
 	if st[notice.KindReminder][outbox.Skipped] != 39 || st[notice.KindReminder][outbox.Sent] != 0 {
 		t.Errorf("reminders: %v", st[notice.KindReminder])
 	}
-	for _, k := range []string{notice.KindAssigned, notice.KindPublished, notice.KindSummary, notice.KindFrozen, notice.KindStandbyInvite} {
+	for _, k := range []string{notice.KindAssigned, notice.KindPublished, notice.KindSummary, notice.KindFrozen, notice.KindStandbyInvite, notice.KindLeadLineup, notice.KindPacket} {
 		if st[k][outbox.Queued] != 0 || st[k][outbox.Sent] == 0 || st[k][outbox.Skipped] != 0 {
 			t.Errorf("%s: %v", k, st[k])
 		}
 	}
-	if want := 39 + 2 + 1 + 2 + standbyInvites; len(rec.msgs) != want {
+	// 39 positions, 2 published lineups, 1 summary, 2 final lineups,
+	// the invitations, the day-of lead's final lineup (DAY-4) and the
+	// fallback packet at publishing and at freezing (NFR-13).
+	if want := 39 + 2 + 1 + 2 + standbyInvites + 1 + 2; len(rec.msgs) != want {
 		t.Errorf("sent %d on resume, want %d", len(rec.msgs), want)
 	}
 }
@@ -97,7 +101,8 @@ func TestPauseHeldPastServiceStart(t *testing.T) {
 	f.tickAt(t, utc("2026-12-24T14:00:00Z"))
 	settings.SetPaused(ctx, f.d, false, "cli")
 	f.deliverAt(t, rec, utc("2027-01-03T17:00:00Z")) // noon on the day: both services started
-	if len(rec.msgs) != 0 {
+	// Only the fallback packet still applies: it isn't about one service.
+	if len(rec.msgs) != 1 || !strings.HasPrefix(rec.msgs[0].Subject, "Communion fallback packet") {
 		t.Errorf("sent %d after the services started", len(rec.msgs))
 	}
 	if st := f.statuses(t); st[notice.KindAssigned][outbox.Skipped] != 39 || st[notice.KindPublished][outbox.Skipped] != 2 {

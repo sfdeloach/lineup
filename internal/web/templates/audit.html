@@ -1,7 +1,7 @@
 {{define "content"}}
 <h1>Audit log</h1>
 {{template "status" .}}
-<p>Changes to people, roles, day-of leads and settings, newest first{{if .Months}}, kept for {{.Months}} months{{end}}. Contact details are never recorded: an email or mobile change shows only that it changed. Changes to a lineup are kept with the lineup.</p>
+<p>Changes to people, roles, day-of leads, rosters, the calendar, evening services, the rotation order, settings and position guides, newest first{{if .Months}}, kept for {{.Months}} months{{end}}. Contact details and guide text are never recorded: an email or mobile change shows only that it changed. Changes to a lineup are kept with the lineup.</p>
 {{if .Entries}}
 <table class="stack">
   <caption>The latest {{len .Entries}} changes</caption>

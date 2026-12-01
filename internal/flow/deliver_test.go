@@ -49,8 +49,8 @@ func TestPublishDeliverRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Sent != 41+standbyInvites {
-		t.Fatalf("stats %+v, want %d sent (39 men, 2 viewers, %d standby invitations)", st, 41+standbyInvites, standbyInvites)
+	if st.Sent != 42+standbyInvites {
+		t.Fatalf("stats %+v, want %d sent (39 men, 2 viewers, %d standby invitations, the fallback packet)", st, 42+standbyInvites, standbyInvites)
 	}
 
 	// Each message has one recipient; REs get one position notice per
@@ -60,6 +60,12 @@ func TestPublishDeliverRelease(t *testing.T) {
 	for _, m := range rec.msgs {
 		if strings.HasPrefix(m.Subject, "Stand by for Communion?") {
 			invites++
+			continue
+		}
+		if strings.HasPrefix(m.Subject, "Communion fallback packet") { // NFR-13
+			if m.To.Address != "fallback.packet@example.org" || len(m.Attachments) != 5 {
+				t.Errorf("packet to %s with %d files", m.To.Address, len(m.Attachments))
+			}
 			continue
 		}
 		perAddr[m.To.Address]++

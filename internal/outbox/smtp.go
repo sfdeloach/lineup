@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
@@ -64,13 +66,19 @@ func messageID(from string) (string, error) {
 }
 
 // BuildMIME writes m as a multipart/alternative email (plain text and
-// HTML) to its one recipient.
+// HTML) to its one recipient. A message with attachments is wrapped in
+// multipart/mixed, with each file base64-encoded after the text.
 func BuildMIME(from, replyTo mail.Address, m Message, msgID string, date time.Time) ([]byte, error) {
 	if m.To.Address == "" || from.Address == "" {
 		return nil, errors.New("smtp: from and to are required")
 	}
 	if strings.ContainsAny(m.Subject+msgID, "\r\n") {
 		return nil, errors.New("smtp: line break in header")
+	}
+	for _, a := range m.Attachments {
+		if a.Name == "" || strings.ContainsAny(a.Name+a.Type, "\r\n\"") || strings.ContainsAny(a.Name, "/\\") {
+			return nil, fmt.Errorf("smtp: bad attachment name or type %q", a.Name)
+		}
 	}
 
 	var body bytes.Buffer
@@ -100,6 +108,41 @@ func BuildMIME(from, replyTo mail.Address, m Message, msgID string, date time.Ti
 	if err := mw.Close(); err != nil {
 		return nil, err
 	}
+	ctype := `multipart/alternative; boundary="` + mw.Boundary() + `"`
+
+	if len(m.Attachments) > 0 {
+		var mixed bytes.Buffer
+		xw := multipart.NewWriter(&mixed)
+		pw, err := xw.CreatePart(textproto.MIMEHeader{"Content-Type": {ctype}})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := pw.Write(body.Bytes()); err != nil {
+			return nil, err
+		}
+		for _, a := range m.Attachments {
+			typ := a.Type
+			if typ == "" {
+				typ = "application/octet-stream"
+			}
+			pw, err := xw.CreatePart(textproto.MIMEHeader{
+				"Content-Type":              {mime.FormatMediaType(strings.SplitN(typ, ";", 2)[0], params(typ, "name", a.Name))},
+				"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": a.Name})},
+				"Content-Transfer-Encoding": {"base64"},
+			})
+			if err != nil {
+				return nil, err
+			}
+			if err := writeBase64(pw, a.Data); err != nil {
+				return nil, err
+			}
+		}
+		if err := xw.Close(); err != nil {
+			return nil, err
+		}
+		body = mixed
+		ctype = `multipart/mixed; boundary="` + xw.Boundary() + `"`
+	}
 
 	var b bytes.Buffer
 	h := func(k, v string) { b.WriteString(k + ": " + v + "\r\n") }
@@ -113,8 +156,32 @@ func BuildMIME(from, replyTo mail.Address, m Message, msgID string, date time.Ti
 	h("Message-ID", msgID)
 	h("MIME-Version", "1.0")
 	h("Auto-Submitted", "auto-generated")
-	h("Content-Type", `multipart/alternative; boundary="`+mw.Boundary()+`"`)
+	h("Content-Type", ctype)
 	b.WriteString("\r\n")
 	b.Write(body.Bytes())
 	return b.Bytes(), nil
+}
+
+// params is a media type's parameters plus one more.
+func params(typ, key, value string) map[string]string {
+	_, ps, err := mime.ParseMediaType(typ)
+	if err != nil || ps == nil {
+		ps = map[string]string{}
+	}
+	ps[key] = value
+	return ps
+}
+
+// writeBase64 writes data base64-encoded in lines of 76 characters
+// (RFC 2045).
+func writeBase64(w io.Writer, data []byte) error {
+	enc := base64.StdEncoding.EncodeToString(data)
+	for len(enc) > 76 {
+		if _, err := io.WriteString(w, enc[:76]+"\r\n"); err != nil {
+			return err
+		}
+		enc = enc[76:]
+	}
+	_, err := io.WriteString(w, enc+"\r\n")
+	return err
 }

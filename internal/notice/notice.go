@@ -14,6 +14,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/packet"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/roster"
 	"github.com/sfdeloach/lineup/internal/settings"
@@ -72,6 +73,9 @@ type Payload struct {
 
 	// KindAlertDigest: the alerts to list, if still open (NFR-10).
 	AlertIDs []int64 `json:"alert_ids,omitempty"`
+
+	// KindPacket: why it was sent (PacketWeekly, PacketPublish, PacketFreeze).
+	Reason string `json:"reason,omitempty"`
 }
 
 // Notice is everything a message needs, independent of channel.
@@ -120,6 +124,11 @@ type Notice struct {
 	// For a day's lineup notices (lineups.go).
 	Date    time.Time // the service date, midnight local
 	Lineups []Lineup  // that day's services, in order
+
+	// KindPacket (NFR-13): why it was sent, what it holds, and its files.
+	Reason      string
+	Packet      *packet.Packet
+	Attachments []outbox.Attachment
 }
 
 // DeadlineWhen is e.g. "Friday, January 1, 5:00 pm".
@@ -266,6 +275,10 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		return c.composeChanged(ctx, tx, it, o, p)
 	case KindAlertDigest:
 		return c.composeDigest(ctx, tx, it, o, p)
+	case KindLeadLineup:
+		return c.composeLeadDay(ctx, tx, it, o, p)
+	case KindPacket:
+		return c.composePacket(ctx, tx, it, o, p)
 	}
 	return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 }

@@ -47,10 +47,19 @@ type Item struct {
 
 // Message is a rendered email for exactly one recipient (NOT-6).
 type Message struct {
-	To      mail.Address
-	Subject string
-	Text    string
-	HTML    string
+	To          mail.Address
+	Subject     string
+	Text        string
+	HTML        string
+	Attachments []Attachment // files sent with it, such as the fallback packet's (NFR-13)
+}
+
+// Attachment is a file sent with a message. It is built at send time
+// and never stored in the outbox.
+type Attachment struct {
+	Name string // the file name, such as "officers.csv"
+	Type string // its media type, such as "text/csv; charset=utf-8"
+	Data []byte
 }
 
 // ErrSkip, returned by a Renderer, means the notice no longer applies

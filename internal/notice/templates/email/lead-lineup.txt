@@ -1,0 +1,15 @@
+{{define "lead-lineup.subject"}}Your final lineup as day-of lead: {{.DateName}}{{end}}
+
+{{define "lead-lineup.text"}}
+{{.To.Name}},
+
+You are the day-of lead for Communion on {{.DateName}}. The
+confirmation deadline has passed, so this lineup is final. Print it
+if it helps on the day. Any change from here is made by the
+administrator, who will tell you.
+{{range .Lineups}}
+{{.Name}}
+{{template "lineup.rows.text" .}}
+  Standby: {{if .Standby}}{{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}{{else}}nobody{{end}}
+{{end}}
+{{end}}

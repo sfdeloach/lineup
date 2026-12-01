@@ -12,4 +12,7 @@ can withdraw at any time before the service.
 {{end}}
 Each link opens a page with one button. Nothing changes until you
 press it.
+
+What standing by asks of you:
+{{.GuideURL}}
 {{end}}

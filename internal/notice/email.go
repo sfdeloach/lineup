@@ -44,5 +44,6 @@ func RenderEmail(n Notice) (outbox.Message, error) {
 		return m, fmt.Errorf("notice %s: html: %w", n.Kind, err)
 	}
 	m.HTML = b.String()
+	m.Attachments = n.Attachments
 	return m, nil
 }

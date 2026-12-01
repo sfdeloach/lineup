@@ -199,6 +199,9 @@ func publishLate(ctx context.Context, tx *sql.Tx, s lineup.Service, due settings
 	if _, err := notice.EnqueueStandbyInvites(ctx, tx, s.Date, now); err != nil {
 		return false, err
 	}
+	if err := queuePacket(ctx, tx, notice.PacketPublish, s.Date, now); err != nil {
+		return false, err
+	}
 	if now.Before(due.Deadline) {
 		return false, nil
 	}
@@ -208,8 +211,10 @@ func publishLate(ctx context.Context, tx *sql.Tx, s lineup.Service, due settings
 	if _, err := offer.Close(ctx, tx, s.ID, "frozen at the deadline", now); err != nil {
 		return false, err
 	}
-	_, err := notice.EnqueueDay(ctx, tx, notice.KindFrozen, s.Date, now)
-	return true, err
+	if _, err := notice.EnqueueDay(ctx, tx, notice.KindFrozen, s.Date, now); err != nil {
+		return true, err
+	}
+	return true, queuePacket(ctx, tx, notice.PacketFreeze, s.Date, now)
 }
 
 // holdEvening reports whether an evening service must be held back at

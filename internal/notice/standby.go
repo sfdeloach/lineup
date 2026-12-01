@@ -135,6 +135,7 @@ func (c Composer) composeInvite(ctx context.Context, tx *sql.Tx, it outbox.Item,
 			return Notice{}, err
 		}
 		n.Signups = append(n.Signups, Signup{Service: s, StartsAt: starts, URL: c.BaseURL + "/a/" + tok})
+		n.GuideURL = c.BaseURL + "/guide/standby"
 	}
 	return n, nil
 }
@@ -174,5 +175,6 @@ func (c Composer) composeJoined(ctx context.Context, tx *sql.Tx, it outbox.Item,
 	if err != nil {
 		return Notice{}, err
 	}
-	return Notice{Kind: it.Kind, To: o, Service: s, StartsAt: starts, WithdrawURL: c.BaseURL + "/a/" + tok}, nil
+	return Notice{Kind: it.Kind, To: o, Service: s, StartsAt: starts, WithdrawURL: c.BaseURL + "/a/" + tok,
+		GuideURL: c.BaseURL + "/guide/standby"}, nil
 }

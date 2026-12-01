@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Communion fallback packet, {{when .AsOf}}</title>
+<style>
+body { margin: 0 auto; max-width: 48rem; padding: 1rem; font-family: Georgia, "Times New Roman", serif; font-size: 18px; line-height: 1.45; color: #1a1a1a; background: #fff; }
+h1 { font-size: 1.6rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.3rem; margin: 2rem 0 0.5rem; border-bottom: 2px solid #1a1a1a; }
+h3 { font-size: 1.1rem; margin: 1.25rem 0 0.35rem; }
+table { width: 100%; border-collapse: collapse; margin: 0 0 1rem; font-size: 0.95rem; }
+th, td { text-align: left; padding: 0.25rem 0.4rem; border-bottom: 1px solid #999; vertical-align: top; }
+caption { text-align: left; font-weight: bold; padding: 0.25rem 0; }
+.note { color: #444; }
+@media print {
+  body { max-width: none; padding: 0; font-size: 11pt; color: #000; }
+  section { break-before: page; page-break-before: always; }
+  tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<h1>Communion fallback packet</h1>
+<p>As of {{when .AsOf}}, Eastern. Confidential: it holds officers' contact details. Keep it in the restricted mailbox; delete copies older than 30 days.</p>
+<p class="note">If Lineup can't be used, run Communion by email from this packet: send each man his position, collect releases and fill openings from the rosters below. The spreadsheet files sent with it hold the same lists.</p>
+
+<section aria-labelledby="officers">
+<h2 id="officers">Officers ({{len .Officers}})</h2>
+<table>
+<thead><tr><th scope="col">Name</th><th scope="col">Office</th><th scope="col">Team</th><th scope="col">Email</th><th scope="col">Mobile</th></tr></thead>
+<tbody>
+{{range .Officers}}<tr><td>{{.Name}}</td><td>{{.Office.Name}}</td><td>{{.Team}}</td><td>{{.Email}}</td><td>{{mobile .Mobile}}</td></tr>
+{{end}}</tbody>
+</table>
+</section>
+
+<section aria-labelledby="rosters">
+<h2 id="rosters">Base rosters</h2>
+<p class="note">Odd months use Team A, even months Team B. Maundy Thursday uses its month's 1st-service list.</p>
+{{range .Rosters}}
+<table>
+<caption>{{.Name}}</caption>
+<thead><tr><th scope="col">Position</th><th scope="col">Officer</th></tr></thead>
+<tbody>
+{{range .Entries}}<tr><td>{{.Position.Name}} ({{.Position.Code}})</td><td>{{vacant .Name}}{{if .Home}} (home position){{end}}</td></tr>
+{{end}}</tbody>
+</table>
+{{end}}
+</section>
+
+<section aria-labelledby="lineups">
+<h2 id="lineups">Upcoming lineups</h2>
+{{range .Lineups}}
+<h3>{{.Name}}</h3>
+<p>{{.State}} · Day-of lead: {{if .Lead}}{{.Lead}}{{else}}none set{{end}}{{if .Evening}} · Preacher: {{if .Preacher}}{{.Preacher}}{{else}}not entered yet{{end}} · Deacon assistants: arranged by the on-duty deacon team{{end}}</p>
+<table>
+<thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th><th scope="col">Trays</th></tr></thead>
+<tbody>
+{{range .Rows}}<tr><td>{{.Position}} ({{.Code}})</td><td>{{vacant .Name}}</td><td>{{.Status}}</td><td>{{.Trays}}</td></tr>
+{{end}}</tbody>
+</table>
+<p>Standby: {{if .Standby}}{{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}{{else}}nobody{{end}}</p>
+{{else}}<p>No upcoming lineups have been generated.</p>
+{{end}}
+</section>
+
+<section aria-labelledby="rotation">
+<h2 id="rotation">Evening rotation order</h2>
+<p class="note">Elders serve the evening in this order; the next ones not unavailable are picked, and each moves to the back after serving.</p>
+{{if .Rotation}}<ol>{{range .Rotation}}<li>{{.Name}}</li>{{end}}</ol>{{else}}<p>No elders in the rotation.</p>{{end}}
+</section>
+</body>
+</html>

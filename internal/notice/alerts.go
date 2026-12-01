@@ -95,6 +95,10 @@ func What(kind string) string {
 		return "the deadline summary"
 	case KindPublished:
 		return "the published lineup"
+	case KindPacket:
+		return "the fallback packet"
+	case KindLeadLineup:
+		return "his final lineup as day-of lead"
 	case KindFrozen:
 		return "the final lineup"
 	case KindCancelled:

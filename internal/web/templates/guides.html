@@ -1,0 +1,22 @@
+{{define "content"}}
+<h1>Position guides</h1>
+{{template "status" .}}
+<p>Each guide shows the position's trays, then a part it shares with similar positions, then its own part. Guides are written by position, never by name: anyone with a guide's link can read it. Lineup's text is a placeholder until you write your own.</p>
+{{template "guide-table" (guideTable "Shared parts" .Shared $)}}
+{{template "guide-table" (guideTable "Each position's own part" .Positions $)}}
+{{end}}
+
+{{define "guide-table"}}
+<table class="stack">
+  <caption>{{.Caption}}</caption>
+  <thead><tr><th scope="col">Part</th><th scope="col">Text</th></tr></thead>
+  <tbody>
+  {{range .Parts}}
+    <tr>
+      <td data-label="Part"><a href="/admin/guides/{{.Key}}">{{.Title}}</a></td>
+      <td data-label="Text">{{if .Edited}}Your text, saved {{$.Data.Changed .}}{{else}}Lineup's text{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

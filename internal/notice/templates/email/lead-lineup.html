@@ -1,0 +1,4 @@
+{{define "lead-lineup.html"}}{{template "lineup.head.html" .}}<p>You are the day-of lead for Communion on {{.DateName}}. The confirmation deadline has passed, so this lineup is final. Print it if it helps on the day. Any change from here is made by the administrator, who will tell you.</p>
+{{range .Lineups}}<h2 style="font-size:20px;margin:24px 0 8px">{{.Name}}</h2>
+{{template "lineup.rows.html" .}}<p><strong>Standby:</strong> {{if .Standby}}{{range $i, $n := .Standby}}{{if $i}}, {{end}}{{$n}}{{end}}{{else}}nobody{{end}}</p>
+{{end}}{{template "lineup.foot.html" .}}{{end}}

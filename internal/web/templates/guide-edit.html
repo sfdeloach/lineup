@@ -1,0 +1,24 @@
+{{define "content"}}
+<p><a href="/admin/guides">Back to position guides</a></p>
+<h1>Guide: {{.Part.Title}}</h1>
+{{template "status" .}}
+<p>This part is shown in {{.Uses}}. {{if .Part.Edited}}Your text is in use, saved {{.Changed .Part}}.{{else}}Lineup's placeholder text is in use.{{end}}</p>
+<form method="post" action="/admin/guides/{{.Part.Key}}" novalidate>
+  {{template "csrf" .}}
+  {{template "textarea" (field .Form "body" "Guide text" "" | required | hint "Write by position, never by name. Leave a blank line between paragraphs. Start a line with 1. 2. 3. for steps in order, or with - for a bullet.")}}
+  <button type="submit" class="button">Save guide</button>
+</form>
+{{if .Part.Edited}}
+<form method="post" action="/admin/guides/{{.Part.Key}}/reset" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button secondary">Reset to Lineup's text</button>
+</form>
+{{end}}
+<section class="guide preview" aria-labelledby="preview-title">
+<h2 id="preview-title">How it reads now</h2>
+{{range .Part.Blocks}}{{if eq .Kind "ol"}}<ol>{{range .Items}}<li>{{.}}</li>{{end}}</ol>
+{{else if eq .Kind "ul"}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>
+{{else}}<p>{{.Text}}</p>
+{{end}}{{end}}
+</section>
+{{end}}

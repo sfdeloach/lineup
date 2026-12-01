@@ -12,3 +12,6 @@ http://localhost:8080/a/TOKEN
 
 Each link opens a page with one button. Nothing changes until you
 press it.
+
+What standing by asks of you:
+http://localhost:8080/guide/standby

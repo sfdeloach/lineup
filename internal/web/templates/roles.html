@@ -20,6 +20,16 @@
   {{template "select" (field nil "person" "Make a viewer" "" | key "viewer-person" | hint "Staff only. Add them on the Staff page first." | choices .CanView)}}
   <button type="submit" class="button confirm">Make viewer</button>
 </form>
+
+<h2>Fallback packet mailbox</h2>
+<p>The fallback packet (officers with their contact details, both base rosters, the next lineups and the rotation order) is emailed here every week and whenever a date's lineups are published or become final, so the church can run Communion by email if Lineup can't be used. Choose a restricted church mailbox, added on the Staff page, that only those who need it can open. Set the mailbox to delete messages older than 30 days.</p>
+{{template "grants" (grantList .Packets "packet")}}
+<form method="post" action="/admin/roles" class="inline" novalidate>
+  {{template "csrf" .}}
+  <input type="hidden" name="role" value="packet">
+  {{template "select" (field nil "person" "Send the fallback packet to" "" | key "packet-person" | hint "A staff record for the mailbox, never a person's own address." | choices .CanPacket)}}
+  <button type="submit" class="button confirm">Send the packet here</button>
+</form>
 {{end}}
 
 {{define "grants"}}
