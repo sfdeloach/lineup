@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/admin"
@@ -35,7 +36,8 @@ var adminPages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"admin", "officers", "officer", "deactivate", "staff-list", "staff", "roles", "leads", "audit",
 		"rosters", "homes", "calendar", "occasion", "ligonier", "calendar-confirm",
-		"unavailability", "unavailable", "unavailable-confirm", "evening-list", "evening", "evening-confirm", "rotation"} {
+		"unavailability", "unavailable", "unavailable-confirm", "evening-list", "evening", "evening-confirm", "rotation",
+		"service", "position", "override-confirm", "settings", "alerts"} {
 		m[name] = template.Must(template.New("").Funcs(adminFuncs).ParseFS(templateFS,
 			"templates/layout.html", "templates/admin-parts.html", "templates/"+name+".html"))
 	}
@@ -121,12 +123,23 @@ var done = map[string]string{
 	"occasion-removed":    "Service removed.",
 	"ligonier-saved":      "Ligonier Sunday saved.",
 	"unavail-added":       "Unavailability added. His positions in the services it covers are open, and he is told of any he had been sent.",
-	"unavail-removed":     "Unavailability removed. He is back in draft lineups where his place was still open. Published lineups are unchanged.",
+	"unavail-removed":     "Unavailability removed. He is back in draft lineups where his place was still open. Published lineups are unchanged: place him by hand from a lineup's page if wanted.",
 	"evening-saved":       "Preacher and pastors saved. Any draft lineup has its elders picked again.",
 	"evening-changed":     "Preacher and pastors saved. The lineup below is changed, and the men affected are being emailed.",
 	"deacon-placed":       "Deacon placed. He is being emailed his position, guide, and confirm and release links.",
 	"evening-published":   "Preacher and pastors saved. The held lineup is now published, and the elders picked have been sent their positions.",
 	"rotation-saved":      "Rotation order saved. Draft evening lineups have their elders picked again.",
+	"placed":              "Placed. In a published lineup he is being emailed his position to confirm.",
+	"replaced":            "Replaced. In a published lineup both men are being emailed.",
+	"removed":             "Removed. In a published lineup he is being emailed, and the position is offered or left for you to fill.",
+	"confirmed-for":       "Marked confirmed.",
+	"moved":               "Moved from standby. He is being emailed his position to confirm.",
+	"settings-saved":      "Settings saved. They take effect now.",
+	"settings-unchanged":  "Nothing was changed.",
+	"paused":              "Messages paused. They are held in the outbox until you resume.",
+	"resumed":             "Messages resumed. Held messages are being sent, except any that no longer apply.",
+	"alert-seen":          "Alert marked seen.",
+	"alerts-seen":         "Alerts marked seen.",
 }
 
 func (s *Server) page(r *http.Request, title, section string) Page {
@@ -251,6 +264,7 @@ type Field struct {
 	Key                                                 string // the id, when not the name
 	Required                                            bool
 	Options                                             []Option
+	Groups                                              []OptGroup // choices after Options, in labelled groups
 }
 
 // Option is one choice in a radio group or select.
@@ -362,6 +376,9 @@ var adminFuncs = template.FuncMap{
 	},
 }
 
+// eastern shows a moment in Eastern time, e.g. "Mon Jan 4, 9:00 am".
+func eastern(t time.Time) string { return t.In(lineup.Zone).Format("Mon Jan 2, 3:04 pm") }
+
 // displayMobile shows an E.164 number for reading: "(407) 555-0101".
 func displayMobile(m string) string {
 	if len(m) == 12 && strings.HasPrefix(m, "+1") {
@@ -436,6 +453,23 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	r("GET /admin/evening/{key}", s.eveningShow)
 	r("POST /admin/evening/{key}", s.eveningSave)
 	r("POST /admin/evening/{key}/deacon", s.eveningDeacon)
+
+	r("GET /admin/services/{id}", s.serviceShow)
+	r("POST /admin/services/{id}/move", s.serviceMove)
+	r("GET /admin/positions/{id}", s.positionShow)
+	r("POST /admin/positions/{id}/place", s.positionPlace)
+	r("POST /admin/positions/{id}/replace", s.positionReplace)
+	r("POST /admin/positions/{id}/remove", s.positionRemove)
+	r("POST /admin/positions/{id}/confirm", s.positionConfirm)
+
+	r("GET /admin/settings", s.settingsShow)
+	r("POST /admin/settings", s.settingsSave)
+	r("POST /admin/settings/pause", s.settingsPause(true))
+	r("POST /admin/settings/resume", s.settingsPause(false))
+
+	r("GET /admin/alerts", s.alertsShow)
+	r("POST /admin/alerts/ack-kind", s.alertAckKind)
+	r("POST /admin/alerts/{id}/ack", s.alertAck)
 }
 
 type navItem struct {

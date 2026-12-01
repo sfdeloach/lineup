@@ -1,0 +1,58 @@
+{{define "content"}}
+<p class="back"><a href="/admin/services/{{.Svc.ID}}">Back to the lineup</a></p>
+<h1>{{.Name}}</h1>
+{{template "status" .}}
+<dl class="detail">
+  <div><dt>Service</dt><dd>{{when .Svc}} ({{service_name .Svc}}, {{.Svc.Status}}{{if .Svc.Frozen}}, frozen{{end}})</dd></div>
+  <div><dt>Officer</dt><dd>{{if .A.Name}}{{.A.Name}}{{else}}Nobody: it is open{{end}}</dd></div>
+  <div><dt>Status</dt><dd>{{.Standing}}</dd></div>
+</dl>
+{{if .Lock}}<p class="note">{{.Lock}}</p>
+{{else if .Pastor}}<p class="note">A pastor's position is changed on the <a href="/admin/evening/{{.Svc.Occasion}}">Evening screen</a>, by changing the pastors present.</p>
+{{else if .Chooser}}
+<section aria-labelledby="change-title">
+<h2 id="change-title">Change it</h2>
+{{if eq .A.State "open"}}
+<form method="post" action="/admin/positions/{{.A.ID}}/place" novalidate>
+  {{template "csrf" .}}
+  {{template "select" .Chooser}}
+  <button type="submit" class="button confirm">Place him</button>
+</form>
+{{if eq .Svc.Status "published"}}<p class="hint">He is placed unconfirmed and emailed his position with confirm and release links. If he is on standby, he leaves the list. The position's offers stop.</p>{{end}}
+{{else}}
+<form method="post" action="/admin/positions/{{.A.ID}}/replace" novalidate>
+  {{template "csrf" .}}
+  {{template "select" .Chooser}}
+  <button type="submit" class="button">Replace him</button>
+</form>
+{{if .Confirm}}
+<form method="post" action="/admin/positions/{{.A.ID}}/confirm" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button confirm">Mark {{.A.Name}} confirmed</button>
+</form>
+<p class="hint">For when he has told you he will serve. Nothing is sent.</p>
+{{end}}
+<form method="post" action="/admin/positions/{{.A.ID}}/remove" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button release">Remove {{.A.Name}}</button>
+</form>
+{{if eq .Svc.Status "published"}}<p class="hint">You'll see who is told before anything changes.</p>{{end}}
+{{end}}
+</section>
+{{end}}
+
+<section aria-labelledby="history-title">
+<h2 id="history-title">History</h2>
+{{if .History}}
+<table class="stack">
+  <caption>Changes to this position, oldest first</caption>
+  <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">By</th></tr></thead>
+  <tbody>
+  {{range .History}}<tr><td data-label="When">{{.When}}</td><td data-label="What">{{.What}}</td><td data-label="By">{{.By}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="hint">Kept with the lineup and deleted with it.</p>
+{{else}}<p class="meta">No changes recorded.</p>{{end}}
+</section>
+{{end}}

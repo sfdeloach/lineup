@@ -20,6 +20,9 @@ const (
 	Generate  = "generate"    // a calendar occasion's lineup couldn't be generated
 	Evening   = "evening"     // an evening service needs the administrator (GEN-5, EVE-9)
 	DayOfLead = "day-of-lead" // a service's day-of lead is unavailable for it (DAY-1)
+	// SendFailed: messages that failed for good (NOT-9). Named by
+	// recipient and kind of message only, never an address.
+	SendFailed = "send-failed"
 )
 
 const stamp = "2006-01-02T15:04:05Z"
@@ -41,6 +44,34 @@ type Alert struct {
 	Kind      string
 	Message   string
 	CreatedAt time.Time
+	// Set once acknowledged (Recent only).
+	AckedAt time.Time
+	AckedBy string
+}
+
+// KindName names an alert kind for the administrator.
+func KindName(kind string) string {
+	switch kind {
+	case JobLate:
+		return "Scheduled jobs that ran late"
+	case JobMissed:
+		return "Scheduled jobs skipped"
+	case JobFailed:
+		return "Scheduled jobs that failed"
+	case OfferLate:
+		return "Offers sent late"
+	case Generate:
+		return "Lineups not generated"
+	case Evening:
+		return "Evening services"
+	case DayOfLead:
+		return "Day-of leads"
+	case SendFailed:
+		return "Messages not sent"
+	case "officer-deactivated":
+		return "Officers deactivated"
+	}
+	return kind
 }
 
 // Raise records an alert. An alert with the same key is not raised
@@ -58,9 +89,55 @@ func Raise(ctx context.Context, q Querier, key, kind, message string, now time.T
 
 // Open returns the alerts not yet acknowledged, oldest first.
 func Open(ctx context.Context, q Querier) ([]Alert, error) {
+	return list(ctx, q, `WHERE acknowledged_at IS NULL ORDER BY id`)
+}
+
+// Recent returns the latest acknowledged alerts, newest first.
+func Recent(ctx context.Context, q Querier, limit int) ([]Alert, error) {
+	return list(ctx, q, `WHERE acknowledged_at IS NOT NULL ORDER BY acknowledged_at DESC, id DESC LIMIT ?`, limit)
+}
+
+// Unemailed returns the open alerts no digest has listed yet, oldest
+// first (NFR-10).
+func Unemailed(ctx context.Context, q Querier) ([]Alert, error) {
+	return list(ctx, q, `WHERE acknowledged_at IS NULL AND emailed_at IS NULL ORDER BY id`)
+}
+
+// OpenOf returns the alerts with these IDs that are still open, oldest
+// first.
+func OpenOf(ctx context.Context, q Querier, ids []int64) ([]Alert, error) {
+	open, err := Open(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	want := map[int64]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	var out []Alert
+	for _, a := range open {
+		if want[a.ID] {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// MarkEmailed records that a digest lists these alerts.
+func MarkEmailed(ctx context.Context, q Querier, ids []int64, now time.Time) error {
+	for _, id := range ids {
+		if _, err := q.ExecContext(ctx, `UPDATE alerts SET emailed_at = ? WHERE id = ? AND emailed_at IS NULL`,
+			now.UTC().Format(stamp), id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func list(ctx context.Context, q Querier, where string, args ...any) ([]Alert, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT id, key, kind, message, created_at FROM alerts
-		WHERE acknowledged_at IS NULL ORDER BY id`)
+		SELECT id, key, kind, message, created_at, coalesce(acknowledged_at, ''), coalesce(acknowledged_by, '')
+		FROM alerts `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -68,11 +145,14 @@ func Open(ctx context.Context, q Querier) ([]Alert, error) {
 	var as []Alert
 	for rows.Next() {
 		var a Alert
-		var created string
-		if err := rows.Scan(&a.ID, &a.Key, &a.Kind, &a.Message, &created); err != nil {
+		var created, acked string
+		if err := rows.Scan(&a.ID, &a.Key, &a.Kind, &a.Message, &created, &acked, &a.AckedBy); err != nil {
 			return nil, err
 		}
 		a.CreatedAt, _ = time.Parse(stamp, created)
+		if acked != "" {
+			a.AckedAt, _ = time.Parse(stamp, acked)
+		}
 		as = append(as, a)
 	}
 	return as, rows.Err()
@@ -90,6 +170,19 @@ func Ack(ctx context.Context, q Querier, id int64, by string, now time.Time) err
 		return ErrNotFound
 	}
 	return nil
+}
+
+// AckKind marks every open alert of one kind as seen. It returns how
+// many.
+func AckKind(ctx context.Context, q Querier, kind, by string, now time.Time) (int, error) {
+	res, err := q.ExecContext(ctx, `
+		UPDATE alerts SET acknowledged_at = ?, acknowledged_by = ?
+		WHERE kind = ? AND acknowledged_at IS NULL`, now.UTC().Format(stamp), by, kind)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }
 
 // AckKey marks the open alerts whose keys start with prefix as seen,

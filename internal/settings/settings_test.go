@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,8 +38,8 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(es) != 12 {
-		t.Errorf("List has %d entries, want 12", len(es))
+	if len(es) != 13 {
+		t.Errorf("List has %d entries, want 13", len(es))
 	}
 	for _, e := range es {
 		if !e.Default {
@@ -223,5 +224,38 @@ func TestSetAudited(t *testing.T) {
 	}
 	if e := es[1]; e.Subject != settings.AuditMonths || e.Detail != "audit_months: 12 → 18" {
 		t.Errorf("older entry %+v", e)
+	}
+}
+
+// CAL-8, ACC-8: several settings change together or not at all; a
+// refusal names the setting it belongs to; each change is audited.
+func TestSetMany(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	_, err := settings.SetMany(ctx, d, map[string]string{
+		settings.PublishDays: "12", settings.GenerateDays: "11"}, "admin-ui")
+	var p *settings.Problem
+	if !errors.As(err, &p) || p.Key != settings.GenerateDays || !errors.Is(err, settings.ErrInvalid) {
+		t.Fatalf("err = %v, want a generate_days problem", err)
+	}
+	if s, _ := settings.Load(ctx, d); s.PublishDays != 10 {
+		t.Error("a refused change was partly stored")
+	}
+	_, err = settings.SetMany(ctx, d, map[string]string{settings.DigestAt: "7am"}, "admin-ui")
+	if !errors.As(err, &p) || p.Key != settings.DigestAt {
+		t.Errorf("bad time: %v", err)
+	}
+	changed, err := settings.SetMany(ctx, d, map[string]string{
+		settings.PublishDays: "12", settings.GenerateDays: "16", settings.DeadlineAt: "17:00", settings.DigestAt: "06:30"}, "admin-ui")
+	if err != nil || strings.Join(changed, ",") != "alert_digest_at,generate_days,publish_days" {
+		t.Fatalf("changed = %v, %v", changed, err)
+	}
+	s, _ := settings.Load(ctx, d)
+	if s.PublishDays != 12 || s.GenerateDays != 16 || s.DigestAt != (settings.Clock{Hour: 6, Minute: 30}) {
+		t.Errorf("settings = %+v", s)
+	}
+	es, _ := audit.List(ctx, d, 10)
+	if len(es) != 3 {
+		t.Errorf("%d audit entries, want 3", len(es))
 	}
 }

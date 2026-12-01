@@ -23,13 +23,28 @@ const (
 	// KindEveningChanged tells the day-of lead what the administrator
 	// changed in an evening lineup after the deadline (EVE-7, EVE-8,
 	// EVE-12; like CRC-7).
+	// It is also used for the administrator's overrides of a morning
+	// lineup after the deadline (GEN-6): its wording fits both formats.
 	KindEveningChanged = "evening-changed"
+	// KindRemoved tells a man the administrator took him out of his
+	// position (GEN-6). It carries no links.
+	KindRemoved = "removed"
 )
+
+// EnqueueRemoved queues the news that the administrator removed
+// officerID from a position (assignmentID) in a published lineup (GEN-6).
+func EnqueueRemoved(ctx context.Context, q outbox.Querier, assignmentID, officerID int64, now time.Time) (bool, error) {
+	return enqueueNoLonger(ctx, q, KindRemoved, assignmentID, officerID, now)
+}
 
 // EnqueueEveningDropped queues the news that officerID no longer holds
 // an evening position (assignmentID) because a pastor now serves there
 // (EVE-7).
 func EnqueueEveningDropped(ctx context.Context, q outbox.Querier, assignmentID, officerID int64, now time.Time) (bool, error) {
+	return enqueueNoLonger(ctx, q, KindEveningDropped, assignmentID, officerID, now)
+}
+
+func enqueueNoLonger(ctx context.Context, q outbox.Querier, kind string, assignmentID, officerID int64, now time.Time) (bool, error) {
 	a, err := lineup.GetAssignment(ctx, q, assignmentID)
 	if err != nil {
 		return false, err
@@ -40,12 +55,13 @@ func EnqueueEveningDropped(ctx context.Context, q outbox.Querier, assignmentID, 
 	}
 	p, _ := json.Marshal(Payload{AssignmentID: assignmentID, ServiceID: a.ServiceID})
 	return outbox.Enqueue(ctx, q, outbox.Item{
-		SendKey: fmt.Sprintf("%s:%d:%d:%d", KindEveningDropped, assignmentID, officerID, now.UnixNano()),
-		Channel: ChannelFor(to), Kind: KindEveningDropped, To: to.Ref, Payload: p,
+		SendKey: fmt.Sprintf("%s:%d:%d:%d", kind, assignmentID, officerID, now.UnixNano()),
+		Channel: ChannelFor(to), Kind: kind, To: to.Ref, Payload: p,
 	}, now)
 }
 
-// composeDropped builds the EVE-7 notice. It is skipped once the service
+// composeDropped builds the EVE-7 and GEN-6 notices that a man no
+// longer serves in a position. It is skipped once the service
 // has started or is cancelled, if he holds a position in it again, and
 // if he was never told of the service, as there is nothing to undo.
 func (c Composer) composeDropped(ctx context.Context, tx *sql.Tx, it outbox.Item, o person.Person, p Payload) (Notice, error) {
@@ -71,7 +87,7 @@ func (c Composer) composeDropped(ctx context.Context, tx *sql.Tx, it outbox.Item
 	if serving > 0 {
 		return Notice{}, fmt.Errorf("%w: %s serves in this service again", outbox.ErrSkip, o.Name)
 	}
-	told, err := wasTold(ctx, tx, o.Ref.ID, s.ID, KindEveningDropped)
+	told, err := wasTold(ctx, tx, o.Ref.ID, s.ID, it.Kind)
 	if err != nil {
 		return Notice{}, err
 	}
@@ -83,7 +99,7 @@ func (c Composer) composeDropped(ctx context.Context, tx *sql.Tx, it outbox.Item
 		return Notice{}, err
 	}
 	return Notice{Kind: it.Kind, To: o, Service: s, StartsAt: starts, Position: a.Position,
-		InRotation: off.Office == officer.RE}, nil
+		InRotation: s.Format == "evening" && off.Office == officer.RE}, nil
 }
 
 // liveService loads a service that is neither cancelled nor started, or
@@ -106,8 +122,8 @@ func liveService(ctx context.Context, tx *sql.Tx, id int64, now time.Time) (line
 	return s, starts, nil
 }
 
-// EnqueueEveningChanged queues one message to a published evening
-// service's day-of lead listing what the administrator changed after
+// EnqueueEveningChanged queues one message to a published service's
+// day-of lead (evening or morning) listing what the administrator changed after
 // the deadline (names only, ACC-7). With no lead, nobody is told: the
 // administrator made the change. It reports whether it queued one.
 func EnqueueEveningChanged(ctx context.Context, q outbox.Querier, serviceID int64, changes []string, now time.Time) (bool, error) {

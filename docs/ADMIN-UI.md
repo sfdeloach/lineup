@@ -3,7 +3,8 @@
 How Lineup's admin screens are built, so each new one works the same way.
 Set in Stage 6 with the people-and-roles screens (officers, staff,
 roles, day-of leads, audit log), and followed by the rosters,
-calendar and unavailability screens. The lineup override and settings screens follow it.
+calendar, unavailability, evening, lineup override, settings and alerts
+screens.
 
 ## Where things live
 
@@ -83,6 +84,11 @@ POST → parseForm (64 KB limit, fields trimmed)
   fields, and has one button that posts them again with `confirm=1`.
   The domain function works it out inside a transaction and rolls back,
   so nothing is changed or logged until then (`admin.NeedsConfirm`).
+  Lineup overrides do the same for removing or replacing a man in a
+  published lineup (`admin.OverrideNeedsConfirm`), since he is told.
+- **A form that saves several values together**, such as Settings, saves
+  all or none: the domain package checks the result as a whole and
+  names the field a refusal belongs to (`settings.Problem`).
 - Path patterns must not overlap: `net/http` refuses two patterns that
   both match one path with neither more specific (Ligonier Sunday lives
   at `/admin/ligonier/{year}`, not under `/admin/calendar/{key}`).
@@ -108,6 +114,9 @@ POST → parseForm (64 KB limit, fields trimmed)
   "services" "Services" "hint" "first" "1st service" "second" "2nd service")}}`.
   Each box is its own field, `1` when ticked; a problem goes on the
   group's name.
+
+  A select can also take labelled groups of choices (`Field.Groups`,
+  shown as `<optgroup>`), such as standby men before everyone else.
 
   `hint "…"` adds a hint. `key` gives a control its own id when a page
   has several forms with the same field name.
@@ -145,8 +154,9 @@ feature is committed.
 ## HTMX
 
 The admin screens use plain HTML forms and no JavaScript, so the
-Content-Security-Policy allows no scripts at all. When a screen needs
-HTMX, likely the lineup override screen:
+Content-Security-Policy allows no scripts at all. The lineup override
+screens didn't need it: a page per service and per position keeps each
+form small. If a screen ever needs HTMX:
 
 1. Ask first: it's a dependency.
 2. Vendor one pinned release as `internal/web/static/htmx.min.js`, with

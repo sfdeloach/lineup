@@ -144,3 +144,33 @@ func List(ctx context.Context, q Querier) ([]Item, error) {
 	}
 	return its, rows.Err()
 }
+
+// FailedUnalerted returns the items that failed for good and that no
+// alert has named yet, oldest first (NOT-9).
+func FailedUnalerted(ctx context.Context, q Querier) ([]Item, error) {
+	rows, err := q.QueryContext(ctx, itemCols+` WHERE status = 'failed' AND alerted_at IS NULL ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var its []Item
+	for rows.Next() {
+		it, err := scanItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		its = append(its, it)
+	}
+	return its, rows.Err()
+}
+
+// MarkAlerted records that an alert names these failed items.
+func MarkAlerted(ctx context.Context, q Querier, ids []int64, now time.Time) error {
+	for _, id := range ids {
+		if _, err := q.ExecContext(ctx, `UPDATE outbox SET alerted_at = ? WHERE id = ?`,
+			now.UTC().Format(stamp), id); err != nil {
+			return err
+		}
+	}
+	return nil
+}

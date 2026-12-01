@@ -133,10 +133,11 @@ func stampCreated(ctx context.Context, tx *sql.Tx, ss []lineup.Service, now time
 }
 
 var (
-	// ErrStarted is returned when changing a service that has started.
+	// ErrStarted is returned when changing a service, or its lineup, once
+	// it has started.
 	ErrStarted = errors.New("flow: the service has started")
 	// ErrNotPublished is returned when cancelling a service that isn't
-	// published.
+	// published, or marking a man confirmed in its lineup.
 	ErrNotPublished = errors.New("flow: service is not published")
 )
 

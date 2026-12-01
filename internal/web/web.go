@@ -292,6 +292,16 @@ func (s *Server) actionSubmit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// yours says where a position stands for the man a claim link was for,
+// who now holds it: claimed (confirmed), or placed by the administrator
+// and not yet confirmed (GEN-6, STB-7).
+func yours(v flow.View) string {
+	if v.Assignment.State == lineup.Assigned {
+		return "This position is yours: the administrator has placed you in it. Please confirm it from the email you've been sent about it."
+	}
+	return "This position is yours, and you're confirmed. Thank you."
+}
+
 // claimData is the page for a claim link whose position is taken.
 type claimData struct {
 	messageData
@@ -304,8 +314,7 @@ type claimData struct {
 func (s *Server) claimTaken(w http.ResponseWriter, v flow.View, tok string) {
 	d := detail(v)
 	if v.Assignment.OfficerID == v.Officer.ID {
-		s.message(w, http.StatusOK, messageData{Heading: "Already done",
-			Body: "This position is yours, and you're confirmed. Thank you.", Detail: d})
+		s.message(w, http.StatusOK, messageData{Heading: "Already done", Body: yours(v), Detail: d})
 		return
 	}
 	c := claimData{messageData: messageData{Title: "Position filled", Heading: "This position has been filled",
@@ -378,7 +387,7 @@ func (s *Server) linkProblem(w http.ResponseWriter, v flow.View, tok string, err
 		case v.Token.Action == token.Release && v.Assignment.OfficerID != v.Officer.ID:
 			body = "You've already released this position. Nothing more to do."
 		case v.Token.Action == token.Claim && v.Assignment.OfficerID == v.Officer.ID:
-			body = "This position is yours, and you're confirmed. Thank you."
+			body = yours(v)
 		case v.Token.Action == token.Claim && v.OnStandby:
 			body = "You're on standby for this service. Thank you."
 		case v.Token.Action == token.StandbyJoin && v.OnStandby:

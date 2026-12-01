@@ -1,0 +1,10 @@
+Admin Avery,
+
+These 2 alerts were raised in Lineup since the last alert email, and
+haven't been marked seen yet:
+
+  - Wed Dec 23, 3:00 pm: Sun Jan 3, 2027, morning service 1: the publish ran 3 hours late.
+  - Thu Dec 24, 8:00 am: 2 emails could not be sent: Elder Able (his position, Sun Jan 3).
+
+Mark them seen on the Alerts screen:
+http://localhost:8080/admin/alerts

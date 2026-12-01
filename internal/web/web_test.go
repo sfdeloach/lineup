@@ -271,7 +271,7 @@ func TestAdminPageSchedulerState(t *testing.T) {
 	ctx := context.Background()
 	f := newFx(t)
 	code, _, body := f.do(t, "GET", "/admin", "127.0.0.1:50000")
-	if code != http.StatusOK || strings.Contains(body, "Messages are paused") || strings.Contains(body, "<h2>Alerts</h2>") {
+	if code != http.StatusOK || strings.Contains(body, "Messages are paused") || strings.Contains(body, "open alert") {
 		t.Fatalf("quiet page: %d", code)
 	}
 	if err := scheduler.Plan(ctx, f.d, now); err != nil {
@@ -285,10 +285,12 @@ func TestAdminPageSchedulerState(t *testing.T) {
 
 	_, _, body = f.do(t, "GET", "/admin", "127.0.0.1:50000")
 	want(t, body,
-		"Messages are paused", "1 held in the outbox",
-		"<h2>Alerts</h2>", "the publish ran 3 hours late", "Thu Dec 24, 10:00 am",
+		"Messages are paused", "1 held in the outbox", "Resume: send the 1 held",
+		"1 open alert.", `href="/admin/alerts"`,
 		"published · frozen", "Next: publish, Thu Dec 24, 9:00 am")
 	if strings.Count(body, "Next: ") != 1 {
 		t.Error("a service with every job done shows a next job")
 	}
+	_, _, body = f.do(t, "GET", "/admin/alerts", "127.0.0.1:50000")
+	want(t, body, "Scheduled jobs that ran late (1)", "the publish ran 3 hours late", "Thu Dec 24, 10:00 am")
 }

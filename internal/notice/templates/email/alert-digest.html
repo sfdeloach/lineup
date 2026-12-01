@@ -1,0 +1,13 @@
+{{define "alert-digest.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Lineup alerts</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+<p>{{if eq (len .Alerts) 1}}This alert was{{else}}These {{len .Alerts}} alerts were{{end}} raised in Lineup since the last alert email, and {{if eq (len .Alerts) 1}}hasn't{{else}}haven't{{end}} been marked seen yet:</p>
+<ul>
+{{range .Alerts}}<li><strong>{{.When}}:</strong> {{.Message}}</li>
+{{end}}</ul>
+<p>Mark them seen on the <a href="{{.AlertsURL}}" style="color:#1a4d8f">Alerts screen</a>.</p>
+</body>
+</html>
+{{end}}

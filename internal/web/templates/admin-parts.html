@@ -12,6 +12,8 @@
     {{template "navlink" (navItem .Section "unavailability" "/admin/unavailability" "Unavailability")}}
     {{template "navlink" (navItem .Section "calendar" "/admin/calendar" "Calendar")}}
     {{template "navlink" (navItem .Section "evening" "/admin/evening" "Evening")}}
+    {{template "navlink" (navItem .Section "alerts" "/admin/alerts" "Alerts")}}
+    {{template "navlink" (navItem .Section "settings" "/admin/settings" "Settings")}}
     {{template "navlink" (navItem .Section "audit" "/admin/audit" "Audit log")}}
   </ul>
 </nav>
@@ -83,6 +85,7 @@
   {{with .Error}}<p class="error" id="{{$.ID}}-error"><strong>Error:</strong> {{.}}</p>{{end}}
   <select id="{{.ID}}" name="{{.Name}}"{{if .Error}} aria-invalid="true"{{end}}{{with .Describe}} aria-describedby="{{.}}"{{end}}>
     {{range .Options}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+    {{range .Groups}}<optgroup label="{{.Label}}">{{range .Options}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup>{{end}}
   </select>
 </div>
 {{end}}
@@ -98,7 +101,7 @@
 {{define "drafts"}}{{if .Drafts}}
 <section class="drafts" aria-labelledby="drafts-title">
   <h2 id="drafts-title">Draft lineups already generated</h2>
-  <p>These were generated from the rosters as they were. Nobody has been told of them yet. Rebuild them to follow the rosters as they are now. Published lineups never change.</p>
+  <p>These were generated from the rosters as they were. Nobody has been told of them yet. Rebuild them to follow the rosters as they are now; any changes made to them by hand are lost. Published lineups never change.</p>
   <ul>{{range .Drafts}}<li>{{when .}} · {{service_name .}} (Team {{.DeaconTeam}})</li>{{end}}</ul>
   <form method="post" action="/admin/rosters/rebuild" novalidate>
     {{template "csrf" .}}

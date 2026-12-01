@@ -85,17 +85,42 @@ go run ./cmd/lineup settings set publish_days 40 # publish now due; serve runs i
 go run ./cmd/lineup settings                     # every setting, and which are defaults
 go run ./cmd/lineup pause                        # hold all outgoing email; jobs still run
 go run ./cmd/lineup resume
-go run ./cmd/lineup alerts                       # missed or late runs, failed jobs
+go run ./cmd/lineup alerts                       # missed or late runs, failed jobs and sends
 go run ./cmd/lineup alerts ack 1
 ```
+
+The settings, pause switch and alerts are on the admin screens too.
 
 - Mailpit: <http://localhost:8025>. Open an email and follow its confirm
   or release link.
 - Admin screens: <http://127.0.0.1:8080/admin>. They have no sign-in yet
   (that comes in Stage 7), so they answer only to this machine, by its
   own name, and refuse form posts from other sites. They hold:
-  - **Lineups:** open alerts, whether messages are paused, each service's
-    next scheduled job, its standby list and the positions being offered.
+  - **Lineups:** how many alerts are open, whether messages are paused
+    (with a Resume button), each service's next scheduled job, its
+    standby list and the positions being offered. Each service links to
+    its own page for changing the lineup by hand:
+    - Choose a position to place a man in it (if open), replace him,
+      remove him, or mark him confirmed on his behalf. Only an active
+      elder or deacon who is available and not already serving can be
+      placed; men on standby are listed first. Each position shows its
+      history: every change, when and by whom.
+    - In a published lineup the man placed is emailed his position with
+      confirm and release links, and the man removed is emailed that he
+      no longer serves (no links) and his old links stop working.
+      Removing or replacing first shows who will be told. A removed
+      man's position is offered in tiers, never back to him; a
+      replacement simply takes it. After the deadline nothing is
+      offered, and the day-of lead is emailed the change.
+    - Each man on standby can be moved into an open position in one
+      step: he is placed, emailed, and taken off standby, and the
+      position's offers stop.
+    - Morning drafts can be changed too, telling nobody; rebuilding
+      drafts from the rosters undoes those changes. Evening drafts
+      change only through the Evening screen, and a pastor's position
+      only through his entry. Placing an elder by hand in an evening
+      lineup doesn't change the rotation order.
+    - Nothing can be changed once the service starts.
   - **Officers:** add and edit officers (name, office, team, email,
     mobile), and download the list as a spreadsheet (CSV). An officer's
     office and team can't change while he is on a base roster or holds
@@ -166,6 +191,17 @@ go run ./cmd/lineup alerts ack 1
     deacons are never invited, offered or able to claim evening
     positions themselves. When a lineup publishes, the administrator is
     alerted if its day-of lead is unavailable for it.
+  - **Alerts:** open alerts by kind, each marked seen on its own or with
+    the rest of its kind, and the latest seen. An email that fails for
+    good (after its retries) raises an alert naming who it was for and
+    what it was about, never the address. Each administrator is emailed
+    the open alerts once a day (`alert_digest_at`, 7:00 am), if any
+    were raised since the last one.
+  - **Settings:** when lineups publish, remind and freeze, the default
+    service times, how far ahead drafts are generated, the alert email's
+    time and how long the audit log is kept, saved together and checked
+    as a whole; and the switch that pauses all outgoing messages.
+    Services already generated keep their times.
   - **Audit log:** every change to people (including unavailability),
     roles, leads, rosters, the calendar, evening entries, the rotation
     order and settings,

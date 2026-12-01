@@ -1,0 +1,16 @@
+{{define "removed.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>No longer serving</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+<p>The administrator has changed this lineup, and you are no longer serving at this position:</p>
+<table role="presentation" style="font-size:18px;border-collapse:collapse;margin:0 0 16px">
+<tr><td style="padding:4px 16px 4px 0"><strong>When</strong></td><td>{{.When}} ({{.ServiceName}})</td></tr>
+<tr><td style="padding:4px 16px 4px 0"><strong>Position</strong></td><td>{{.PositionName}} ({{.Position.Code}})</td></tr>
+</table>
+<p><strong>You no longer need to serve at this service.</strong> Links in earlier emails about this position no longer work. If you think this is a mistake, reply to this email.</p>
+{{if .InRotation}}<p>You keep your place in the evening rotation.</p>
+{{end}}<p>Thank you for being ready to serve.</p>
+</body>
+</html>
+{{end}}

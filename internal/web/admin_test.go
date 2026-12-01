@@ -323,7 +323,7 @@ func TestDeactivateScreens(t *testing.T) {
 	}
 	_, body := f.get(t, path+"?done=officer-deactivated")
 	contains(t, body, "Officer deactivated.", "Reactivate Elder Able")
-	_, body = f.get(t, "/admin")
+	_, body = f.get(t, "/admin/alerts")
 	contains(t, body, "Elder Able was deactivated.")
 	code, h, _ = f.get2(t, path+"/deactivate")
 	wantRedirect(t, code, h, path)

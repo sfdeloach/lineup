@@ -407,3 +407,51 @@ func TestReleaserNotOfferedBack(t *testing.T) {
 		t.Errorf("ReleasedBy = %d, want %d", o.ReleasedBy, by)
 	}
 }
+
+// NOT-4: a man who let a position go is never offered it again, even by
+// a later opening of the same position after someone else claimed and
+// released it (stage6-08 carry-over).
+func TestLeaverNotOfferedByLaterOpening(t *testing.T) {
+	ctx := context.Background()
+	f := fixture(t)
+	as, _ := lineup.Assignments(ctx, f.d, f.svc.ID)
+	var a lineup.Assignment
+	for _, x := range as {
+		if o, _ := officer.Get(ctx, f.d, x.OfficerID); o.Office == officer.Deacon && o.Team == "A" {
+			a = x
+			break
+		}
+	}
+	first := a.OfficerID
+	claimer := f.officer(t, "Deacon Norris").ID // off duty: not on the roster
+	f.tx(t, func(tx *sql.Tx) error {
+		if _, err := lineup.Release(ctx, tx, a.ID, first, "test"); err != nil {
+			return err
+		}
+		if _, err := offer.Open(ctx, tx, a.ID, first, now, false); err != nil {
+			return err
+		}
+		if _, err := lineup.Claim(ctx, tx, a.ID, claimer, "test"); err != nil {
+			return err
+		}
+		if err := offer.Fill(ctx, tx, a.ID, now); err != nil {
+			return err
+		}
+		_, err := lineup.Release(ctx, tx, a.ID, claimer, "test")
+		return err
+	})
+	var o offer.Opening
+	f.tx(t, func(tx *sql.Tx) (err error) {
+		o, err = offer.Open(ctx, tx, a.ID, claimer, now.Add(time.Hour), false)
+		return err
+	})
+	got := f.offered(t, o.ID)
+	if len(got[2]) == 0 {
+		t.Fatal("no tier 2 offers")
+	}
+	for _, x := range got[2] {
+		if x.ID == first || x.ID == claimer {
+			t.Errorf("%s was offered a position he let go", x.Name)
+		}
+	}
+}

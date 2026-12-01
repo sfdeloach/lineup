@@ -1,0 +1,58 @@
+{{define "content"}}
+<h1>Settings</h1>
+{{template "status" .}}
+
+<section aria-labelledby="pause-title">
+<h2 id="pause-title">Outgoing messages</h2>
+{{if .Paused}}
+<p class="banner warn"><strong>Messages are paused.</strong> {{.Held}} held in the outbox. Scheduled jobs still run, so lineups still publish and freeze on time.</p>
+<form method="post" action="/admin/settings/resume" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button confirm">Resume: send the {{.Held}} held</button>
+</form>
+<p class="hint">Held messages that no longer apply, such as for a position since released or a service that has started, are skipped.</p>
+{{else}}
+<p>Messages are being sent.</p>
+<form method="post" action="/admin/settings/pause" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button release">Pause all outgoing messages</button>
+</form>
+<p class="hint">Every message is held in the outbox until you resume. Scheduled jobs still run.</p>
+{{end}}
+</section>
+
+<form method="post" action="/admin/settings" novalidate>
+  {{template "csrf" .}}
+  <h2>When lineups go out</h2>
+  <p>Days count back from the service date, whatever its weekday. Times are Eastern. Changing these moves the jobs not yet run.</p>
+  <fieldset>
+    <legend>Published</legend>
+    {{template "input" (field .Form "publish_days" "Publish: days before the service" "number" | required)}}
+    {{template "input" (field .Form "publish_at" "Publish: time of day" "time" | required)}}
+  </fieldset>
+  <fieldset>
+    <legend>Reminder to anyone unconfirmed</legend>
+    {{template "input" (field .Form "reminder_days" "Reminder: days before the service" "number" | required)}}
+    {{template "input" (field .Form "reminder_at" "Reminder: time of day" "time" | required)}}
+  </fieldset>
+  <fieldset>
+    <legend>Deadline: the lineup freezes and you get the summary</legend>
+    {{template "input" (field .Form "deadline_days" "Deadline: days before the service" "number" | required)}}
+    {{template "input" (field .Form "deadline_at" "Deadline: time of day" "time" | required)}}
+  </fieldset>
+
+  <h2>Calendar</h2>
+  <p>Default start times for services that follow the rule. Services already generated keep their times; to change one, use the <a href="/admin/calendar">Calendar</a>.</p>
+  {{template "input" (field .Form "morning_1" "1st morning service" "time" | required)}}
+  {{template "input" (field .Form "morning_2" "2nd morning service" "time" | required)}}
+  {{template "input" (field .Form "evening_at" "Evening service" "time" | required)}}
+  {{template "input" (field .Form "maundy_at" "Maundy Thursday service" "time" | required)}}
+  {{template "input" (field .Form "generate_days" "Draft lineups are generated this many days ahead" "number" | required | hint "At least as many days as lineups are published ahead.")}}
+
+  <h2>Alerts and records</h2>
+  {{template "input" (field .Form "alert_digest_at" "Daily alert email: time of day" "time" | required | hint "Each administrator is emailed the alerts raised since the last email, if any are still open.")}}
+  {{template "input" (field .Form "audit_months" "Keep the audit log for this many months" "number" | required)}}
+
+  <button type="submit" class="button confirm">Save settings</button>
+</form>
+{{end}}

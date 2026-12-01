@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Lineup alerts</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>Admin Avery,</p>
+<p>These 2 alerts were raised in Lineup since the last alert email, and haven't been marked seen yet:</p>
+<ul>
+<li><strong>Wed Dec 23, 3:00 pm:</strong> Sun Jan 3, 2027, morning service 1: the publish ran 3 hours late.</li>
+<li><strong>Thu Dec 24, 8:00 am:</strong> 2 emails could not be sent: Elder Able (his position, Sun Jan 3).</li>
+</ul>
+<p>Mark them seen on the <a href="http://localhost:8080/admin/alerts" style="color:#1a4d8f">Alerts screen</a>.</p>
+</body>
+</html>

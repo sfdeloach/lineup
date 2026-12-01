@@ -69,6 +69,9 @@ type Payload struct {
 
 	// KindEveningChanged: each change in words, names only (ACC-7).
 	Changes []string `json:"changes,omitempty"`
+
+	// KindAlertDigest: the alerts to list, if still open (NFR-10).
+	AlertIDs []int64 `json:"alert_ids,omitempty"`
 }
 
 // Notice is everything a message needs, independent of channel.
@@ -109,6 +112,10 @@ type Notice struct {
 
 	Signups     []Signup // standby sign-up links (KindStandbyInvite)
 	WithdrawURL string   // KindStandbyJoined
+
+	// KindAlertDigest (NFR-10): the open alerts, and where to see them.
+	Alerts    []AlertLine
+	AlertsURL string
 
 	// For a day's lineup notices (lineups.go).
 	Date    time.Time // the service date, midnight local
@@ -253,10 +260,12 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		return c.composeUnavailable(ctx, tx, it, o, p)
 	case KindEveningMissing:
 		return c.composeEveningMissing(ctx, tx, it, o, p)
-	case KindEveningDropped:
+	case KindEveningDropped, KindRemoved:
 		return c.composeDropped(ctx, tx, it, o, p)
 	case KindEveningChanged:
 		return c.composeChanged(ctx, tx, it, o, p)
+	case KindAlertDigest:
+		return c.composeDigest(ctx, tx, it, o, p)
 	}
 	return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 }

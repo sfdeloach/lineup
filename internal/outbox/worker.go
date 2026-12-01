@@ -16,7 +16,7 @@ import (
 // fails is retried with backoff up to MaxAttempts, then marked failed.
 // An item left "sending" by a crash is never resent automatically, since
 // it may already have gone out (NFR-7); Recover marks it failed so the
-// administrator can be told (NOT-9, not built yet).
+// administrator is alerted (NOT-9; see flow.Sweep).
 type Worker struct {
 	DB       *sql.DB
 	Renderer Renderer

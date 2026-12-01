@@ -60,3 +60,26 @@ func TestEnqueueRequiresFields(t *testing.T) {
 		t.Error("unknown channel: want error")
 	}
 }
+
+// NOT-9: each failed item is listed for an alert until marked.
+func TestFailedUnalerted(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.Seeded(t)
+	o, _ := officer.ByName(ctx, d, "Elder Able")
+	for _, k := range []string{"f:1", "f:2", "f:3"} {
+		if _, err := outbox.Enqueue(ctx, d, outbox.Item{SendKey: k, Kind: "assigned", To: person.OfficerRef(o.ID)}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.ExecContext(ctx, `UPDATE outbox SET status = 'failed' WHERE send_key IN ('f:1', 'f:2')`)
+	its, err := outbox.FailedUnalerted(ctx, d)
+	if err != nil || len(its) != 2 {
+		t.Fatalf("failed: %+v, %v", its, err)
+	}
+	if err := outbox.MarkAlerted(ctx, d, []int64{its[0].ID}, now); err != nil {
+		t.Fatal(err)
+	}
+	if its, _ := outbox.FailedUnalerted(ctx, d); len(its) != 1 || its[0].SendKey != "f:2" {
+		t.Errorf("after mark: %+v", its)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,6 +40,7 @@ const (
 	MorningTimes = "morning_times"   // the rule's 1st and 2nd morning service times, HH:MM,HH:MM (CAL-1)
 	EveningAt    = "evening_at"      // the rule's evening service time
 	MaundyAt     = "maundy_at"       // the rule's Maundy Thursday service time
+	DigestAt     = "alert_digest_at" // local time of day each administrator is emailed new alerts (NFR-10)
 )
 
 // defaults, per SPEC §5: publish 9:00 am on day −10, reminder 9:00 am on
@@ -56,6 +58,7 @@ var defaults = map[string]string{
 	MorningTimes: "09:30,11:00",
 	EveningAt:    "18:00",
 	MaundyAt:     "19:00",
+	DigestAt:     "07:00",
 }
 
 // Help describes each key, for the CLI.
@@ -72,6 +75,7 @@ var Help = map[string]string{
 	MorningTimes: "start times of the 1st and 2nd morning services by the calendar rule (HH:MM,HH:MM, Eastern)",
 	EveningAt:    "start time of the evening service by the calendar rule (HH:MM, Eastern)",
 	MaundyAt:     "start time of the Maundy Thursday service by the calendar rule (HH:MM, Eastern)",
+	DigestAt:     "time of day (HH:MM, Eastern) each administrator is emailed alerts raised since the last email",
 }
 
 var (
@@ -80,6 +84,16 @@ var (
 	// ErrInvalid is returned for a value a setting can't take.
 	ErrInvalid = errors.New("settings: invalid value")
 )
+
+// Problem is why a setting's value was refused: the key it belongs to
+// and what to do, for the settings screen to show by that field. It is
+// an ErrInvalid.
+type Problem struct{ Key, Msg string }
+
+func (p *Problem) Error() string { return fmt.Sprintf("settings: invalid value: %s: %s", p.Key, p.Msg) }
+func (p *Problem) Unwrap() error { return ErrInvalid }
+
+func problem(key, msg string) error { return &Problem{key, msg} }
 
 // Querier is satisfied by *sql.DB and *sql.Tx.
 type Querier interface {
@@ -101,6 +115,8 @@ func parseClock(s string) (Clock, error) {
 	return Clock{t.Hour(), t.Minute()}, nil
 }
 
+const wantClock = "Enter a time of day as HH:MM, such as 09:00 or 17:30."
+
 // Schedule is when a service's scheduled jobs fall: a number of calendar
 // days before the service date, at a local time of day (CAL-8).
 type Schedule struct {
@@ -115,6 +131,7 @@ type Settings struct {
 	AuditMonths  int
 	GenerateDays int
 	Calendar     calendar.Defaults // the rule's start times
+	DigestAt     Clock             // when the daily alert email goes (NFR-10)
 }
 
 // Due is when one service's jobs fall.
@@ -164,7 +181,8 @@ func raw(ctx context.Context, q Querier) (map[string]string, error) {
 
 // parse turns raw values into Settings and checks they make sense
 // together: publish before the reminder, the reminder before the
-// deadline, and the deadline at least a day before the service.
+// deadline, and the deadline at least a day before the service. A
+// refusal is a *Problem naming the key it belongs to.
 func parse(m map[string]string) (Settings, error) {
 	var s Settings
 	var err error
@@ -174,7 +192,7 @@ func parse(m map[string]string) (Settings, error) {
 		}
 		n, e := strconv.Atoi(m[key])
 		if e != nil || n < 0 || n > 60 {
-			err = fmt.Errorf("%w: %s = %q: want whole days, 0 to 60", ErrInvalid, key, m[key])
+			err = problem(key, "Enter a whole number of days, from 0 to 60.")
 		}
 		return n
 	}
@@ -184,7 +202,7 @@ func parse(m map[string]string) (Settings, error) {
 		}
 		c, e := parseClock(m[key])
 		if e != nil {
-			err = fmt.Errorf("%s: %w", key, e)
+			err = problem(key, wantClock)
 		}
 		return c
 	}
@@ -199,57 +217,52 @@ func parse(m map[string]string) (Settings, error) {
 		s.Paused = true
 	case "false":
 	default:
-		return s, fmt.Errorf("%w: %s = %q: want true or false", ErrInvalid, Paused, m[Paused])
+		return s, problem(Paused, "Enter true or false.")
 	}
 	n, e := strconv.Atoi(m[AuditMonths])
 	if e != nil || n < 1 || n > 120 {
-		return s, fmt.Errorf("%w: %s = %q: want whole months, 1 to 120", ErrInvalid, AuditMonths, m[AuditMonths])
+		return s, problem(AuditMonths, "Enter a whole number of months, from 1 to 120.")
 	}
 	s.AuditMonths = n
 
 	s.GenerateDays = days(GenerateDays)
 	mt := strings.Split(m[MorningTimes], ",")
-	if len(mt) != 2 {
-		err = fmt.Errorf("%w: %s = %q: want two times, HH:MM,HH:MM", ErrInvalid, MorningTimes, m[MorningTimes])
-	}
 	var m1, m2 Clock
 	if err == nil {
-		m1, m2 = clockOf(MorningTimes, mt[0], &err), clockOf(MorningTimes, mt[1], &err)
+		if len(mt) != 2 {
+			err = problem(MorningTimes, "Enter both morning service times as HH:MM.")
+		} else if m1, e = parseClock(mt[0]); e != nil {
+			err = problem(MorningTimes, wantClock)
+		} else if m2, e = parseClock(mt[1]); e != nil {
+			err = problem(MorningTimes, wantClock)
+		}
 	}
 	ev, md := clock(EveningAt), clock(MaundyAt)
+	s.DigestAt = clock(DigestAt)
 	if err != nil {
 		return s, err
 	}
 	if m2.String() <= m1.String() {
-		return s, fmt.Errorf("%w: %s: the 2nd service must start after the 1st", ErrInvalid, MorningTimes)
+		return s, problem(MorningTimes, "The 2nd morning service must start after the 1st.")
 	}
 	s.Calendar = calendar.Defaults{Morning: []string{m1.String(), m2.String()}, Evening: ev.String(), Maundy: md.String()}
 	if s.GenerateDays < s.PublishDays {
-		return s, fmt.Errorf("%w: %s (%d) must be at least %s (%d), so a lineup is generated before it is published",
-			ErrInvalid, GenerateDays, s.GenerateDays, PublishDays, s.PublishDays)
+		return s, problem(GenerateDays, fmt.Sprintf("Generate lineups at least as many days ahead as they are published (%d), so a lineup exists before it is published.", s.PublishDays))
 	}
 
 	// Compare the actual moments, for a sample date, so a same-day
 	// publish and reminder are ordered by time of day.
 	due, _ := s.Due("2027-01-03")
-	if !due.Publish.Before(due.Reminder) || !due.Reminder.Before(due.Deadline) {
-		return s, fmt.Errorf("%w: publish must come before the reminder, and the reminder before the deadline", ErrInvalid)
+	if !due.Publish.Before(due.Reminder) {
+		return s, problem(ReminderDays, "The reminder must come after the lineup is published.")
+	}
+	if !due.Reminder.Before(due.Deadline) {
+		return s, problem(DeadlineDays, "The deadline must come after the reminder.")
 	}
 	if s.DeadlineDays < 1 {
-		return s, fmt.Errorf("%w: the deadline must be at least 1 day before the service", ErrInvalid)
+		return s, problem(DeadlineDays, "The deadline must be at least 1 day before the service.")
 	}
 	return s, nil
-}
-
-func clockOf(key, v string, err *error) Clock {
-	if *err != nil {
-		return Clock{}
-	}
-	c, e := parseClock(v)
-	if e != nil {
-		*err = fmt.Errorf("%s: %w", key, e)
-	}
-	return c
 }
 
 // Load reads the current settings.
@@ -344,7 +357,12 @@ func set(ctx context.Context, q Querier, key, value, by string) error {
 	if old == value {
 		return nil
 	}
-	if _, err = q.ExecContext(ctx, `
+	return write(ctx, q, key, old, value, by)
+}
+
+// write stores one setting's new value and its audit entry.
+func write(ctx context.Context, q Querier, key, old, value, by string) error {
+	if _, err := q.ExecContext(ctx, `
 		INSERT INTO settings (key, value, updated_by) VALUES (?, ?, ?)
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by,
 		    updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, key, value, by); err != nil {
@@ -352,6 +370,44 @@ func set(ctx context.Context, q Querier, key, value, by string) error {
 	}
 	return audit.Record(ctx, q, audit.Entry{Actor: by, Kind: audit.Setting, Subject: key, Action: "set",
 		Detail: audit.Diff(audit.Field{Name: key, Old: old, New: value})})
+}
+
+// SetMany changes several settings at once, all or none: the values
+// are checked together, with the others as they stand, and nothing is
+// stored if the result doesn't make sense (a *Problem). Each value that
+// changes gets its own audit entry (ACC-8). It reports which keys
+// changed.
+func SetMany(ctx context.Context, d *sql.DB, values map[string]string, by string) ([]string, error) {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	orig, err := raw(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	m := maps.Clone(orig)
+	for k, v := range values {
+		if _, ok := defaults[k]; !ok {
+			return nil, fmt.Errorf("%w: %q", ErrUnknownKey, k)
+		}
+		m[k] = v
+	}
+	if _, err := parse(m); err != nil {
+		return nil, err
+	}
+	var changed []string
+	for _, k := range slices.Sorted(maps.Keys(values)) {
+		if orig[k] == values[k] {
+			continue
+		}
+		if err := write(ctx, tx, k, orig[k], values[k], by); err != nil {
+			return nil, err
+		}
+		changed = append(changed, k)
+	}
+	return changed, tx.Commit()
 }
 
 // SetPaused turns the pause switch on or off (NFR-9).

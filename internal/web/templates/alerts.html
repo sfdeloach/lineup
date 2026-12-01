@@ -1,0 +1,46 @@
+{{define "content"}}
+<h1>Alerts</h1>
+{{template "status" .}}
+{{if .Groups}}
+{{range .Groups}}
+<section aria-labelledby="kind-{{.Kind}}">
+<h2 id="kind-{{.Kind}}">{{.Name}} ({{len .Alerts}})</h2>
+<ul class="plain">
+{{range .Alerts}}
+  <li>
+    <p><strong>{{$.When .}}:</strong> {{.Message}}</p>
+    <form method="post" action="/admin/alerts/{{.ID}}/ack" class="inline" novalidate>
+      {{template "csrf" $}}
+      <button type="submit" class="button secondary small">Mark seen<span class="visually-hidden">: {{$.When .}}</span></button>
+    </form>
+  </li>
+{{end}}
+</ul>
+{{if gt (len .Alerts) 1}}
+<form method="post" action="/admin/alerts/ack-kind" novalidate>
+  {{template "csrf" $}}
+  <input type="hidden" name="kind" value="{{.Kind}}">
+  <button type="submit" class="button secondary">Mark all {{len .Alerts}} seen<span class="visually-hidden">: {{.Name}}</span></button>
+</form>
+{{end}}
+</section>
+{{end}}
+{{else}}
+<p>No open alerts.</p>
+{{end}}
+<p class="hint">Each administrator is also emailed new alerts once a day, at the time set on the <a href="/admin/settings">Settings</a> page.</p>
+
+{{if .Recent}}
+<section aria-labelledby="recent-title">
+<h2 id="recent-title">Seen recently</h2>
+<table class="stack">
+  <caption>The latest {{len .Recent}} alerts marked seen</caption>
+  <thead><tr><th scope="col">Raised</th><th scope="col">Alert</th><th scope="col">Seen</th></tr></thead>
+  <tbody>
+  {{range .Recent}}<tr><td data-label="Raised">{{$.When .}}</td><td data-label="Alert">{{.Message}}</td><td data-label="Seen">{{$.Seen .}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</section>
+{{end}}
+{{end}}

@@ -60,3 +60,47 @@ func TestAckKey(t *testing.T) {
 		t.Errorf("open after AckKey: %+v", as)
 	}
 }
+
+// AckKind closes every open alert of one kind; Recent lists them.
+func TestAckKindRecent(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	now := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
+	alert.Raise(ctx, d, "a", alert.SendFailed, "a", now)
+	alert.Raise(ctx, d, "b", alert.SendFailed, "b", now)
+	alert.Raise(ctx, d, "c", alert.JobLate, "c", now)
+	n, err := alert.AckKind(ctx, d, alert.SendFailed, "admin-ui", now.Add(time.Minute))
+	if err != nil || n != 2 {
+		t.Fatalf("AckKind = %d, %v", n, err)
+	}
+	if as, _ := alert.Open(ctx, d); len(as) != 1 || as[0].Key != "c" {
+		t.Errorf("open: %+v", as)
+	}
+	rs, err := alert.Recent(ctx, d, 1)
+	if err != nil || len(rs) != 1 || rs[0].AckedBy != "admin-ui" || !rs[0].AckedAt.Equal(now.Add(time.Minute)) {
+		t.Errorf("recent: %+v, %v", rs, err)
+	}
+}
+
+// NFR-10: a digest lists each open alert once.
+func TestUnemailed(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	now := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
+	alert.Raise(ctx, d, "a", alert.JobLate, "a", now)
+	alert.Raise(ctx, d, "b", alert.JobLate, "b", now)
+	as, _ := alert.Unemailed(ctx, d)
+	if len(as) != 2 {
+		t.Fatalf("unemailed: %+v", as)
+	}
+	if err := alert.MarkEmailed(ctx, d, []int64{as[0].ID}, now); err != nil {
+		t.Fatal(err)
+	}
+	alert.Ack(ctx, d, as[1].ID, "x", now)
+	if as, _ := alert.Unemailed(ctx, d); len(as) != 0 {
+		t.Errorf("after: %+v", as)
+	}
+	if got, _ := alert.OpenOf(ctx, d, []int64{1, 2}); len(got) != 1 || got[0].Key != "a" {
+		t.Errorf("OpenOf: %+v", got)
+	}
+}

@@ -15,8 +15,9 @@
 // standby tier of a position already open at publishing, which waits so
 // men answering the standby invitation get the first offer. Nobody is
 // offered the same opening twice, nobody is offered a position in a
-// service he already serves, and the man who released it isn't offered
-// it back. Offers stop at the deadline (REC-1).
+// service he already serves, and a man who released it, or was removed
+// or dropped from it, isn't offered it back, by this opening or a later
+// one. Offers stop at the deadline (REC-1).
 //
 // Sweep, run on every scheduler tick, moves due openings on. Each
 // opening moves in its own transaction, with its offers queued in the
@@ -264,8 +265,9 @@ func setNext(ctx context.Context, tx *sql.Tx, id int64, tier int, started, next 
 
 // Recipients lists who a tier of an opening goes to now, in a stable
 // order: standby in sign-up order, others by name. Men already offered
-// it, already serving in the service, no longer active, or unavailable
-// for the service (OFF-7) are left out.
+// it, already serving in the service, no longer active, unavailable for
+// the service (OFF-7), or who have held the position and let it go
+// (NOT-4) are left out.
 func Recipients(ctx context.Context, q Querier, o Opening, s lineup.Service, tier int) ([]officer.Officer, error) {
 	var cands []officer.Officer
 	switch {
@@ -308,7 +310,15 @@ func Recipients(ctx context.Context, q Querier, o Opening, s lineup.Service, tie
 			o.ID, x.ID).Scan(&offered); err != nil {
 			return nil, err
 		}
-		if !serving && offered == 0 {
+		// A man who let this position go (released, removed, dropped) is
+		// never offered it again, even by a later opening (NOT-4).
+		var left int
+		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM assignment_events
+			WHERE assignment_id = ? AND officer_id = ? AND to_state = 'open' AND from_state IN ('assigned', 'confirmed')`,
+			o.AssignmentID, x.ID).Scan(&left); err != nil {
+			return nil, err
+		}
+		if !serving && offered == 0 && left == 0 {
 			out = append(out, x)
 		}
 	}

@@ -9,7 +9,6 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/evening"
 	"github.com/sfdeloach/lineup/internal/rotation"
-	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
 // What happens to one evening position when a published lineup's entry
@@ -241,7 +240,7 @@ var (
 // an active deacon, assigned and unconfirmed, by the administrator's
 // override (EVE-12, CRC-4). He must be available that evening (OFF-7)
 // and not already in the service (OFF-5). Notices and offers are the
-// caller's.
+// caller's. It is Place with the deacon override's own checks.
 func PlaceDeacon(ctx context.Context, tx *sql.Tx, assignmentID, officerID int64, actor string) (Assignment, error) {
 	a, err := GetAssignment(ctx, tx, assignmentID)
 	if err != nil {
@@ -267,30 +266,5 @@ func PlaceDeacon(ctx context.Context, tx *sql.Tx, assignmentID, officerID int64,
 	if n == 0 {
 		return a, ErrNotDeacon
 	}
-	if away, err := unavail.Unavailable(ctx, tx, officerID, s.Date, s.Slot()); err != nil {
-		return a, err
-	} else if away {
-		return a, unavail.ErrUnavailable
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM assignments WHERE service_id = ? AND officer_id = ?`,
-		s.ID, officerID).Scan(&n); err != nil {
-		return a, err
-	}
-	if n > 0 {
-		return a, ErrAlreadyServing
-	}
-	res, err := tx.ExecContext(ctx, `
-		UPDATE assignments SET state = 'assigned', officer_id = ?, updated_by = ?,
-		    updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-		WHERE id = ? AND state = 'open'`, officerID, actor, a.ID)
-	if err != nil {
-		return a, err
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		return a, ErrFilled
-	}
-	if err := recordEvent(ctx, tx, a.ID, Open, Assigned, officerID, actor); err != nil {
-		return a, err
-	}
-	return GetAssignment(ctx, tx, a.ID)
+	return Place(ctx, tx, assignmentID, officerID, actor)
 }

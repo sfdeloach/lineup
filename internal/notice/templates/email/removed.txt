@@ -1,0 +1,19 @@
+{{define "removed.subject"}}No longer serving: {{.PositionName}}, {{.ServiceName}}, {{.ShortDate}}{{end}}
+
+{{define "removed.text"}}
+{{.To.Name}},
+
+The administrator has changed this lineup, and you are no longer
+serving at this position:
+
+  {{.When}} ({{.ServiceName}})
+  Position: {{.PositionName}} ({{.Position.Code}})
+
+You no longer need to serve at this service. Links in earlier emails
+about this position no longer work. If you think this is a mistake,
+reply to this email.
+{{if .InRotation}}
+You keep your place in the evening rotation.
+{{end}}
+Thank you for being ready to serve.
+{{end}}

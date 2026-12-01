@@ -58,6 +58,7 @@ type adminService struct {
 	Evening  bool           // an evening service (EVE-11)
 	Preacher string         // evening: the preacher, "a guest preacher", or "" if not entered
 	Deacons  map[int64]bool // evening: officers placed who are deacons (EVE-12)
+	Pastors  map[int64]bool // evening: officers placed who are pastors (changed through the entry)
 }
 
 // AwayName is the base-roster man unavailable for an open position, or "".
@@ -131,47 +132,8 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Paused = set.Paused
 	for _, sv := range ss {
-		as, err := lineup.Assignments(ctx, s.DB, sv.ID)
+		a, err := s.serviceDetail(r, sv, next[sv.ID])
 		if err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		starts, _ := sv.StartsAt()
-		a := adminService{Service: sv, Detail: notice.Notice{Service: sv, StartsAt: starts}, Assignments: as,
-			Next: next[sv.ID]}
-		for _, x := range as {
-			switch x.State {
-			case lineup.Confirmed:
-				a.Confirmed++
-			case lineup.Assigned:
-				a.Unconfirmed++
-			case lineup.Open:
-				a.Open++
-			}
-		}
-		if a.Evening = sv.Format == "evening"; a.Evening {
-			e, err := evening.Get(ctx, s.DB, sv.Occasion)
-			switch {
-			case err == nil:
-				a.Preacher = e.Preacher()
-			case !errors.Is(err, evening.ErrNotEntered):
-				s.serverError(w, r, err)
-				return
-			}
-			// EVE-12: a deacon in an evening lineup is there by override.
-			a.Deacons = map[int64]bool{}
-			for _, x := range as {
-				o, err := officer.Get(ctx, s.DB, x.OfficerID)
-				if err == nil && o.Office == officer.Deacon {
-					a.Deacons[x.OfficerID] = true
-				}
-			}
-		}
-		if err := adminAway(r, s.DB, &a); err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		if err := adminStandby(r, s.DB, &a); err != nil {
 			s.serverError(w, r, err)
 			return
 		}
@@ -182,6 +144,53 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderAdmin(w, http.StatusOK, "admin", &d)
+}
+
+// serviceDetail gathers one service's lineup for the admin pages: each
+// position with its man and status (GEN-7), counts, the evening details,
+// why positions are open, the standby list and the offers being made.
+func (s *Server) serviceDetail(r *http.Request, sv lineup.Service, next *scheduler.Job) (adminService, error) {
+	ctx := r.Context()
+	as, err := lineup.Assignments(ctx, s.DB, sv.ID)
+	if err != nil {
+		return adminService{}, err
+	}
+	starts, _ := sv.StartsAt()
+	a := adminService{Service: sv, Detail: notice.Notice{Service: sv, StartsAt: starts}, Assignments: as, Next: next}
+	for _, x := range as {
+		switch x.State {
+		case lineup.Confirmed:
+			a.Confirmed++
+		case lineup.Assigned:
+			a.Unconfirmed++
+		case lineup.Open:
+			a.Open++
+		}
+	}
+	if a.Evening = sv.Format == "evening"; a.Evening {
+		e, err := evening.Get(ctx, s.DB, sv.Occasion)
+		switch {
+		case err == nil:
+			a.Preacher = e.Preacher()
+		case !errors.Is(err, evening.ErrNotEntered):
+			return a, err
+		}
+		// EVE-12: a deacon in an evening lineup is there by override.
+		a.Deacons, a.Pastors = map[int64]bool{}, map[int64]bool{}
+		for _, x := range as {
+			o, err := officer.Get(ctx, s.DB, x.OfficerID)
+			if err == nil && o.Office == officer.Deacon {
+				a.Deacons[x.OfficerID] = true
+			}
+			if err == nil && o.Office == officer.TE {
+				a.Pastors[x.OfficerID] = true
+			}
+		}
+	}
+	if err := adminAway(r, s.DB, &a); err != nil {
+		return a, err
+	}
+	return a, adminStandby(r, s.DB, &a)
 }
 
 // adminAway names, for each open position in a morning lineup, the man

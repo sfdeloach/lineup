@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$svc := .Svc}}
+<p class="back"><a href="/admin">Back to the lineups</a></p>
+<h1>{{.Title}}</h1>
+{{template "status" .}}
+<p class="meta">{{when $svc.Service}} · Team {{$svc.Service.DeaconTeam}} · {{$svc.Service.Status}}{{if $svc.Service.Frozen}} · frozen{{end}} ·
+  {{$svc.Confirmed}} confirmed, {{$svc.Unconfirmed}} unconfirmed, {{$svc.Open}} open</p>
+{{if $svc.Evening}}<p class="meta">Preacher: {{if $svc.Preacher}}{{$svc.Preacher}}{{else}}not entered yet{{end}} ·
+  <a href="/admin/evening/{{$svc.Service.Occasion}}">Preacher and pastors</a></p>{{end}}
+{{with .Lock}}<p class="note">{{.}}</p>{{else}}<p>Choose a position to place, replace, remove or confirm a man.{{if eq $svc.Service.Status "draft"}} This lineup is a draft: nobody is told of changes until it is published, and rebuilding drafts from the rosters undoes them.{{end}}</p>{{end}}
+
+<table class="stack">
+  <caption>Positions</caption>
+  <thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th>{{if not $svc.Evening}}<th scope="col">Trays</th>{{end}}<th scope="col">Change</th></tr></thead>
+  <tbody>
+  {{range $svc.Assignments}}
+    <tr class="state-{{.State}}">
+      <th scope="row" data-label="Position">{{.Position.Name}} ({{.Position.Code}})</th>
+      <td data-label="Officer">{{if .Name}}{{.Name}}{{if index $svc.Deacons .OfficerID}} (deacon){{end}}{{else if $svc.AwayName .ID}}— ({{$svc.AwayName .ID}} unavailable){{else}}—{{end}}</td>
+      <td data-label="Status">{{if eq .State "assigned"}}Unconfirmed{{else if eq .State "confirmed"}}Confirmed{{else if eq .State "open"}}Open{{else}}Cancelled{{end}}</td>
+      {{if not $svc.Evening}}<td data-label="Trays">{{.Position.Bread}}B / {{.Position.Wine}}W</td>{{end}}
+      <td data-label="Change">{{if index $svc.Pastors .OfficerID}}<a href="/admin/evening/{{$svc.Service.Occasion}}">On the Evening screen</a>{{else}}<a href="/admin/positions/{{.ID}}">Change<span class="visually-hidden"> {{.Position.Code}}</span></a>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+
+<section aria-labelledby="standby-title">
+<h2 id="standby-title">Standby ({{len $svc.Standby}} of {{$svc.StandbyTarget}} wanted)</h2>
+{{if $svc.Standby}}<ol class="plain">
+{{range $svc.Standby}}<li>{{.Officer.Name}}{{if .Officer.Mobile}} · <a href="{{tel .Officer.Mobile}}">Call {{phone .Officer.Mobile}}</a>{{end}}</li>
+{{end}}</ol>{{else}}<p class="meta">Nobody yet.</p>{{end}}
+{{range .Moves}}
+<form method="post" action="/admin/services/{{$svc.Service.ID}}/move" novalidate>
+  {{template "csrf" $}}
+  <input type="hidden" name="officer" value="{{.ID}}">
+  {{template "select" .Field}}
+  <button type="submit" class="button confirm">Move {{.Officer}}</button>
+</form>
+{{end}}
+{{if .Moves}}<p class="hint">Moving a man from standby places him unconfirmed, emails him his position, takes him off standby, and stops the position's offers.</p>{{end}}
+</section>
+
+{{if $svc.Offers}}<section aria-labelledby="offers-title">
+<h2 id="offers-title">Being offered</h2>
+<ul class="plain">{{range $svc.Offers}}<li>{{.Code}}: tier {{.Tier}}{{if .Next}}, next tier {{.Next}}{{else if .Note}} ({{.Note}}){{end}}</li>{{end}}</ul>
+</section>{{end}}
+{{end}}

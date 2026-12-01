@@ -1,0 +1,13 @@
+{{define "alert-digest.subject"}}Lineup alerts: {{len .Alerts}} to look at{{end}}
+
+{{define "alert-digest.text"}}
+{{.To.Name}},
+
+{{if eq (len .Alerts) 1}}This alert was{{else}}These {{len .Alerts}} alerts were{{end}} raised in Lineup since the last alert email, and
+{{if eq (len .Alerts) 1}}hasn't{{else}}haven't{{end}} been marked seen yet:
+
+{{range .Alerts}}  - {{.When}}: {{.Message}}
+{{end}}
+Mark them seen on the Alerts screen:
+{{.AlertsURL}}
+{{end}}

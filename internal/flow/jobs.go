@@ -189,6 +189,12 @@ func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 		if err := eveningSweep(ctx, d, now); err != nil {
 			return err
 		}
+		if err := alertFailedSends(ctx, d, now); err != nil {
+			return err
+		}
+		if err := alertDigest(ctx, d, now); err != nil {
+			return err
+		}
 		_, err = unavail.Prune(ctx, d, now.In(lineup.Zone).Format(lineup.DateLayout))
 		return err
 	}
