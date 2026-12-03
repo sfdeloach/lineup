@@ -1,6 +1,6 @@
 # Lineup — Communion Server Coordination
 
-## Current State, Problem Definition, and Decisions (Last updated: 2026-12-01, Stage 6)
+## Current State, Problem Definition, and Decisions (Last updated: 2026-12-02, Stage 7)
 
 Working name: **Lineup**. Owner: the Church Administrator, Saint Andrew's Chapel (SAC), Sanford, Florida.
 
@@ -221,6 +221,7 @@ Communication today is almost entirely email, with an occasional phone call.
 - **Communication:** **email only**, every message individually addressed, from a church role address. Text messaging is deferred; the design keeps it easy to add (see the [Stage 4 decision record](decisions/0001-stage-4-solution-and-stack.md)). Tap-to-call and tap-to-text buttons open the user's own phone apps; they are not system texting.
 - **Continuity:** if Lineup cannot be maintained, SAC reverts to the email process in §1.5. Lineup keeps a **fallback packet** current outside itself (officers with contacts, both base rosters, upcoming lineups, the rotation order), delivered to a restricted church mailbox, with copies older than 30 days deleted.
   - **How it works** (Stage 6): one email to the mailbox holding the `packet` role, with a print-styled HTML document and four CSV files (officers with contacts, both base rosters, the next three lineups with fill status, the rotation order). It is built when it is sent; Lineup keeps no copy. It goes out weekly and whenever a date's lineups publish or freeze. A send that fails for good raises the failed-message alert, and having no mailbox raises its own alert. The mailbox deletes copies older than 30 days by a retention rule, which the runbook sets up. The church keeps its account and break-glass arrangements privately.
+- **Signing in** (Stage 7): no passwords. A person asks for a sign-in link on the sign-in page and is emailed one that works once, for 15 minutes; opening it shows a button, and the button signs in. The page never says whether an address is known. Officers, viewers and administrators can sign in; the fallback packet's mailbox and anyone inactive can't. Administrators also type a code from an authenticator app on their phone, set up at their first sign-in, with printed recovery codes for a lost phone; another administrator, or for the last one a command on the server, resets a lost app. Sessions last 30 days without use (90 at most), or 2 hours (12 at most) once past the app step, and anyone can sign out on every device. Each officer has a page of his upcoming positions and his own contact details.
 - **Budget:** running costs of **$25 per month or less**; projected about $7–8.
 - **Solution and stack:** build our own. Go, SQLite, Caddy and systemd on AWS Lightsail; email through Amazon SES. See the [Stage 4 decision record](decisions/0001-stage-4-solution-and-stack.md).
 - **Code:** this public repository, MIT license, copyright Saint Andrew's Chapel. No personal data or secrets in the repository (NFR-14).

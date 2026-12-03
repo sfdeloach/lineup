@@ -24,7 +24,9 @@ This is the overall plan Lineup follows, from describing the problem to handing 
   Five or six sessions remain before Stage 7 (decided 2026-11-29), plus the CRC-2 stopwatch test on three officers' phones.
 
   Each feature includes the pages it needs. The day-of check-in view (DAY-2, DAY-3), the lead's standby list (STB-6, STB-7) and the officer's claim-from-the-lineup page (CRC-9) wait for sign-in in Stage 7 (decided 2026-11-29).
-- **Stage 7** (hardening): not started. Sign-in, sessions, CSRF and the role × action test (ACC-1) wrap the admin screens built in Stage 6, then secrets, backups with a tested restore, logging and updates. It also takes the records and monitoring that depend on the real server (decided 2026-11-29): deleting lineups 30 days after the service (REC-2) and departed officers' contact details (REC-3), with backups kept 30 days or less so the deletions take effect (NFR-3); the outside heartbeat (NFR-10); and bounce reports from SES (NOT-9).
+- **Stage 7** (hardening): in progress. Sign-in, sessions, CSRF and the role × action test (ACC-1) wrap the admin screens built in Stage 6, then secrets, backups with a tested restore, logging and updates. It also takes the records and monitoring that depend on the real server (decided 2026-11-29): deleting lineups 30 days after the service (REC-2) and departed officers' contact details (REC-3), with backups kept 30 days or less so the deletions take effect (NFR-3); the outside heartbeat (NFR-10); and bounce reports from SES (NOT-9).
+  1. Sign-in and sessions (stage7-01): done. Emailed single-use links with a confirming button, an authenticator app with printed recovery codes for administrators, sessions that expire with sign out everywhere, form tokens on every signed-in form, the signed-in person as the actor, the role × route test (ACC-1), and My page (CRC-11, ACC-10). The admin screens are no longer limited to this machine.
+
 - **Stage 8** (running it long term and handoff): not started. The runbook (NFR-11) is written against the real admin screens.
 
 ## 1. Describe the current process (problem only, no solutions yet)
