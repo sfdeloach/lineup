@@ -44,7 +44,7 @@ func (s *Server) guidesList(w http.ResponseWriter, r *http.Request) {
 	}
 	d := &guidesData{Page: s.page(r, "Position guides", "guides")}
 	d.Shared, d.Positions = ps[:len(guide.Shared)], ps[len(guide.Shared):]
-	s.renderAdmin(w, http.StatusOK, "guides", d)
+	s.renderAdmin(w, r, http.StatusOK, "guides", d)
 }
 
 // guideUses says which guides show a part.
@@ -71,7 +71,7 @@ func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, status int, f
 	key := r.PathValue("key")
 	p, err := guide.Get(r.Context(), s.DB, key)
 	if errors.Is(err, guide.ErrNoPart) {
-		s.notFound(w, "guide")
+		s.notFound(w, r, "guide")
 		return
 	}
 	if err != nil {
@@ -84,7 +84,7 @@ func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, status int, f
 		f.Values["body"] = p.Body
 	}
 	d.Form = f
-	s.renderAdmin(w, status, "guide-edit", d)
+	s.renderAdmin(w, r, status, "guide-edit", d)
 }
 
 func (s *Server) guideSave(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +97,7 @@ func (s *Server) guideSave(w http.ResponseWriter, r *http.Request) {
 	_, err = admin.SaveGuide(r.Context(), s.DB, actor(r), key, f.Get("body"), s.now())
 	switch {
 	case errors.Is(err, guide.ErrNoPart):
-		s.notFound(w, "guide")
+		s.notFound(w, r, "guide")
 	case f.Refuse(err):
 		s.guidePage(w, r, http.StatusUnprocessableEntity, f)
 	case err != nil:
@@ -116,7 +116,7 @@ func (s *Server) guideReset(w http.ResponseWriter, r *http.Request) {
 	err := admin.ResetGuide(r.Context(), s.DB, actor(r), key, s.now())
 	switch {
 	case errors.Is(err, guide.ErrNoPart):
-		s.notFound(w, "guide")
+		s.notFound(w, r, "guide")
 	case err != nil:
 		s.serverError(w, r, err)
 	default:

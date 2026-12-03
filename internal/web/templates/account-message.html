@@ -1,0 +1,7 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+{{template "status" .}}
+<p>{{.Body}}</p>
+{{with .LinkHref}}<p><a class="button-link" href="{{.}}">{{$.LinkText}}</a></p>{{end}}
+{{if .User}}<p><a href="/me">Go to my page</a></p>{{end}}
+{{end}}

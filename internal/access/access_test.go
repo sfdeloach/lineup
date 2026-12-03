@@ -238,6 +238,7 @@ func TestPermissionMatrix(t *testing.T) {
 		access.SetDayOfLead:   {true, false, false, false, false, false, false},
 		access.SeeContacts:    {true, false, false, false, false, false, false},
 		access.ServeCommunion: {false, false, true, true, false, false, false},
+		access.SignIn:         {true, true, true, true, false, false, false},
 	}
 	for action, row := range want {
 		for i, w := range who {
@@ -334,7 +335,7 @@ func TestPacketRole(t *testing.T) {
 	if !has(t, d, p.quinn, access.Packet) {
 		t.Error("staff not granted packet")
 	}
-	for _, a := range []access.Action{access.ViewLineup, access.EditLineup, access.SeeContacts, access.ServeCommunion} {
+	for _, a := range []access.Action{access.ViewLineup, access.EditLineup, access.SeeContacts, access.ServeCommunion, access.SignIn} {
 		if ok, _ := access.Can(ctx, d, p.quinn, a); ok {
 			t.Errorf("packet holder may %s", a)
 		}

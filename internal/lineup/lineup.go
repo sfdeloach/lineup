@@ -477,3 +477,48 @@ func Assignments(ctx context.Context, q roster.Querier, serviceID int64) ([]Assi
 	}
 	return as, rows.Err()
 }
+
+// Held is a position an officer holds in a service.
+type Held struct {
+	Service    Service
+	Assignment Assignment
+}
+
+// HeldBy returns the positions an officer holds, assigned or confirmed,
+// in published services that haven't started by now, soonest first
+// (CRC-11). Drafts are left out: he hasn't been told of them.
+func HeldBy(ctx context.Context, q roster.Querier, officerID int64, now time.Time) ([]Held, error) {
+	rows, err := q.QueryContext(ctx, assignmentCols+`
+		JOIN services s ON s.id = a.service_id
+		WHERE a.officer_id = ? AND a.state IN ('assigned', 'confirmed')
+		  AND s.status = 'published' AND s.date >= ?
+		ORDER BY s.date, coalesce(s.start_time, ''), p.sort`, officerID, now.In(Zone).Format(DateLayout))
+	if err != nil {
+		return nil, err
+	}
+	var as []Assignment
+	for rows.Next() {
+		a, err := scanAssignment(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		as = append(as, a)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []Held
+	for _, a := range as {
+		s, err := GetService(ctx, q, a.ServiceID)
+		if err != nil {
+			return nil, err
+		}
+		if starts, err := s.StartsAt(); err == nil && !starts.After(now) {
+			continue
+		}
+		out = append(out, Held{s, a})
+	}
+	return out, nil
+}

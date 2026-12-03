@@ -1,0 +1,16 @@
+{{define "sign-in.subject"}}Your sign-in link for Lineup{{end}}
+
+{{define "sign-in.text"}}
+{{.To.Name}},
+
+Here is the link you asked for to sign in to Lineup. Open it and tap
+"Sign in":
+
+  {{.SignInURL}}
+
+It works once, until {{.LinkWhen}} (15 minutes). If it has run out,
+ask for a new one on the sign-in page.
+
+If you didn't ask for this, you can ignore this email. Nobody can sign
+in as you without this link.
+{{end}}

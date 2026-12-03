@@ -1,0 +1,17 @@
+{{define "content"}}
+<p class="back"><a href="/admin/roles">Back to roles</a></p>
+<h1>Reset {{.Who.Name}}'s authenticator app?</h1>
+{{template "status" .}}
+<p>Do this when {{.Who.Name}} has lost the phone with the app, or thinks someone else has the key. Nothing has changed yet. Resetting will:</p>
+<ul class="effects">
+  <li>remove {{if .Enrolled}}the authenticator app and the recovery codes{{else}}the app being set up (none is finished){{end}};</li>
+  <li>sign {{.Who.Name}} out on every device{{if .Self}}, including this one: you will need to sign in again{{end}};</li>
+  <li>record it in the audit log.</li>
+</ul>
+<p>At the next sign-in by email link, {{.Who.Name}} sets up an app again and gets new recovery codes.</p>
+<form method="post" action="/admin/roles/totp/{{.Who.Ref}}" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button release">Yes, reset the app</button>
+</form>
+<p><a href="/admin/roles">No, leave it</a></p>
+{{end}}

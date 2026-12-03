@@ -61,12 +61,12 @@ func moveField(officerID int64) string { return "move-" + strconv.FormatInt(offi
 func (s *Server) findService(w http.ResponseWriter, r *http.Request) (lineup.Service, bool) {
 	id, ok := pathID(r, "id")
 	if !ok {
-		s.notFound(w, "service")
+		s.notFound(w, r, "service")
 		return lineup.Service{}, false
 	}
 	sv, err := lineup.GetService(r.Context(), s.DB, id)
 	if errors.Is(err, lineup.ErrNotFound) {
-		s.notFound(w, "service")
+		s.notFound(w, r, "service")
 		return sv, false
 	}
 	if err != nil {
@@ -116,7 +116,7 @@ func (s *Server) servicePage(w http.ResponseWriter, r *http.Request, status int,
 					Value:   f.Get(key), Error: f.Problems[key]}})
 		}
 	}
-	s.renderAdmin(w, status, "service", d)
+	s.renderAdmin(w, r, status, "service", d)
 }
 
 // serviceMove moves a standby man into an open position (STB-7).
@@ -217,12 +217,12 @@ type historyRow struct {
 func (s *Server) findPosition(w http.ResponseWriter, r *http.Request) (lineup.Assignment, lineup.Service, bool) {
 	id, ok := pathID(r, "id")
 	if !ok {
-		s.notFound(w, "position")
+		s.notFound(w, r, "position")
 		return lineup.Assignment{}, lineup.Service{}, false
 	}
 	a, err := lineup.GetAssignment(r.Context(), s.DB, id)
 	if errors.Is(err, lineup.ErrNotFound) {
-		s.notFound(w, "position")
+		s.notFound(w, r, "position")
 		return a, lineup.Service{}, false
 	}
 	if err != nil {
@@ -292,7 +292,7 @@ func (s *Server) positionPage(w http.ResponseWriter, r *http.Request, status int
 	for _, h := range hs {
 		d.History = append(d.History, historyRow{When: eastern(h.At), What: eventWords(h), By: s.actorName(ctx, h.Actor)})
 	}
-	s.renderAdmin(w, status, "position", d)
+	s.renderAdmin(w, r, status, "position", d)
 }
 
 // candidates are who may be placed in a service: active elders and
@@ -507,7 +507,7 @@ func (s *Server) afterOverride(w http.ResponseWriter, r *http.Request, a lineup.
 		d := &overrideConfirmData{Page: s.page(r, "Confirm the change", "lineups"), Action: r.URL.Path, Back: back,
 			Position: nc.Override.Position, When: longDate(sv.Date) + ", " + serviceName(sv),
 			Lines: nc.Override.Lines, Late: nc.Override.Late, Lead: nc.Override.Lead, Officer: f.Get("officer")}
-		s.renderAdmin(w, http.StatusOK, "override-confirm", d)
+		s.renderAdmin(w, r, http.StatusOK, "override-confirm", d)
 		return
 	}
 	if problem, field, status := overrideProblem(err); status != 0 {

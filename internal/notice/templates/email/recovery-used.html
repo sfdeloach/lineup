@@ -1,0 +1,11 @@
+{{define "recovery-used.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>A recovery code was used</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+<p>One of your Lineup recovery codes was just used to sign in, in place of your authenticator app. Each code works once. You have <strong>{{.RecoveryLeft}}</strong> left.</p>
+{{if lt .RecoveryLeft 4}}<p>Please make a new set on <a href="{{.SignInURL}}">your page in Lineup</a> and put the printed copy somewhere safe.</p>
+{{end}}<p><strong>If this wasn't you, reply to this email at once:</strong> someone may have your email and your codes.</p>
+</body>
+</html>
+{{end}}

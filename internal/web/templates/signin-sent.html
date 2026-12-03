@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>Check your email</h1>
+<p>If <strong>{{.Email}}</strong> belongs to someone who uses Lineup, a sign-in link is on its way to it. The link works once, for 15 minutes.</p>
+<p>Open the email on this device, or on whichever device you want to use Lineup on, and tap the link.</p>
+<h2>Nothing arrived?</h2>
+<ul>
+  <li>Wait a few minutes, and look in your junk or spam folder.</li>
+  <li>Check the address above. <a href="/signin{{with .Next}}?next={{.}}{{end}}">Try a different address</a>.</li>
+  <li>If it still doesn't come, ask the church office.</li>
+</ul>
+{{end}}

@@ -35,7 +35,7 @@ func (s *Server) printDate(w http.ResponseWriter, r *http.Request) {
 	date := r.PathValue("date")
 	day, err := lineup.ParseDate(date)
 	if err != nil {
-		s.notFound(w, "date")
+		s.notFound(w, r, "date")
 		return
 	}
 	ss, err := lineup.Services(r.Context(), s.DB, date)
@@ -58,8 +58,8 @@ func (s *Server) printDate(w http.ResponseWriter, r *http.Request) {
 		d.Lineups = append(d.Lineups, l)
 	}
 	if len(d.Lineups) == 0 {
-		s.notFound(w, "lineup on that date")
+		s.notFound(w, r, "lineup on that date")
 		return
 	}
-	s.renderAdmin(w, http.StatusOK, "print", d)
+	s.renderAdmin(w, r, http.StatusOK, "print", d)
 }

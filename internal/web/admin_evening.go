@@ -116,7 +116,7 @@ func (s *Server) eveningList(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Rows = append(d.Rows, row)
 	}
-	s.renderAdmin(w, http.StatusOK, "evening-list", &d)
+	s.renderAdmin(w, r, http.StatusOK, "evening-list", &d)
 }
 
 // eveningData is the page for one evening service's preacher and TEs.
@@ -176,7 +176,7 @@ func (s *Server) findEvening(w http.ResponseWriter, r *http.Request) (calendar.O
 	}
 	o, err := calendar.Find(r.Context(), s.DB, set.Calendar, r.PathValue("key"))
 	if errors.Is(err, calendar.ErrNotFound) || (err == nil && (o.Format != calendar.Evening || o.Source == calendar.Cancelled)) {
-		s.notFound(w, "evening service")
+		s.notFound(w, r, "evening service")
 		return o, set, false
 	}
 	if err != nil {
@@ -317,7 +317,7 @@ func (s *Server) eveningPage(w http.ResponseWriter, r *http.Request, status int,
 			d.Place = nil
 		}
 	}
-	s.renderAdmin(w, status, "evening", &d)
+	s.renderAdmin(w, r, status, "evening", &d)
 }
 
 // newFormFrom copies a form, so working out the entry it describes
@@ -415,7 +415,7 @@ func (s *Server) eveningSave(w http.ResponseWriter, r *http.Request) {
 				d.Hidden = append(d.Hidden, Option{k, v})
 			}
 		}
-		s.renderAdmin(w, http.StatusOK, "evening-confirm", d)
+		s.renderAdmin(w, r, http.StatusOK, "evening-confirm", d)
 	case errors.Is(err, flow.ErrEveningStarted):
 		s.eveningPage(w, r, http.StatusConflict, o, set, tes, f,
 			"This service has started, so its preacher and pastors can no longer be changed.")
@@ -455,7 +455,7 @@ func (s *Server) eveningDeacon(w http.ResponseWriter, r *http.Request) {
 	}
 	a, err := lineup.GetAssignment(r.Context(), s.DB, aid)
 	if errors.Is(err, lineup.ErrNotFound) || (err == nil && (len(ss) == 0 || a.ServiceID != ss[0].ID)) {
-		s.notFound(w, "position")
+		s.notFound(w, r, "position")
 		return
 	}
 	if err != nil {
@@ -582,7 +582,7 @@ func (s *Server) rotationPage(w http.ResponseWriter, r *http.Request, status int
 		}
 		d.Rows = append(d.Rows, row)
 	}
-	s.renderAdmin(w, status, "rotation", &d)
+	s.renderAdmin(w, r, status, "rotation", &d)
 }
 
 func (s *Server) rotationSave(w http.ResponseWriter, r *http.Request) {

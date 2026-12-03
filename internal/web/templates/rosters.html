@@ -24,5 +24,5 @@
   </table>
   <button type="submit" class="button confirm">Save Team {{.Team}} roster</button>
 </form>
-{{template "drafts" (rebuildData .Drafts (printf "/admin/rosters/%s" .Team))}}
+{{template "drafts" (rebuildData .Drafts (printf "/admin/rosters/%s" .Team) .CSRF)}}
 {{end}}

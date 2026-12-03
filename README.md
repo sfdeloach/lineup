@@ -108,9 +108,37 @@ The settings, pause switch and alerts are on the admin screens too.
 
 - Mailpit: <http://localhost:8025>. Open an email and follow its confirm
   or release link.
-- Admin screens: <http://127.0.0.1:8080/admin>. They have no sign-in yet
-  (that comes in Stage 7), so they answer only to this machine, by its
-  own name, and refuse form posts from other sites. They hold:
+- Sign in: <http://localhost:8080/signin>. Enter an address from the
+  seed (`admin.avery@example.org` is the administrator) and open the
+  emailed link in Mailpit. There's no password. Use the same address as
+  the links in the emails (`LINEUP_BASE_URL`): the sign-in belongs to
+  that name, so `127.0.0.1` is a different site to the browser.
+  - The link works once, for 15 minutes. Opening it only shows a **Sign
+    in** button: the button signs you in, so an email scanner that opens
+    links can't.
+  - The request page says the same thing whether or not an address is
+    known. Only active officers, viewers and administrators are sent a
+    link, never the fallback packet's mailbox. One address gets at most
+    3 links in 15 minutes, and one connection may ask 10 times.
+  - Sign-in emails go out even while messages are paused.
+  - **Administrators** also need a code from an authenticator app. At
+    the first sign-in Lineup shows a setup key (and a link that adds it
+    to the app on a phone), asks for a code to check it, then shows 10
+    one-use recovery codes to print. Five wrong codes sign you out.
+  - Officers and viewers stay signed in for 30 days without use (90 at
+    most); an administrator past the code step for 2 hours without use
+    (12 at most).
+  - **My page** (`/me`) lists an officer's upcoming positions and his
+    own contact details, and has "Sign out on every device".
+    Deactivating someone or removing a role signs them out at once.
+  - A lost phone: another administrator resets the app from the Roles
+    screen. For the last administrator, run this on the server:
+    `go run ./cmd/lineup totp reset admin.avery@example.org`. The next
+    sign-in sets the app up again.
+- Admin screens: <http://localhost:8080/admin>, for a signed-in
+  administrator past the app code. Every form carries the session's form
+  token, and form posts from other sites are refused. Changes are
+  recorded under the administrator who made them. They hold:
   - **Lineups:** how many alerts are open, whether messages are paused
     (with a Resume button), each service's next scheduled job, its
     standby list and the positions being offered. Each service links to
@@ -215,7 +243,8 @@ The settings, pause switch and alerts are on the admin screens too.
     blank line between paragraphs and lines starting `1.` or `- ` for
     steps and bullets, or reset it to Lineup's text.
   - **Roles:** besides administrators and viewers, the staff record of
-    the restricted mailbox that receives the fallback packet.
+    the restricted mailbox that receives the fallback packet. Each
+    administrator's authenticator app can be reset from here.
   - **Alerts:** open alerts by kind, each marked seen on its own or with
     the rest of its kind, and the latest seen. An email that fails for
     good (after its retries) raises an alert naming who it was for and

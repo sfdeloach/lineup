@@ -57,7 +57,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, status int
 	}
 	d := &settingsData{Page: s.page(r, "Settings", "settings"), Paused: set.Paused, Held: counts["queued"]}
 	d.Form = f
-	s.renderAdmin(w, status, "settings", d)
+	s.renderAdmin(w, r, status, "settings", d)
 }
 
 func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request) {

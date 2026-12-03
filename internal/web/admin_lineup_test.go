@@ -93,7 +93,7 @@ func TestOverrideScreens(t *testing.T) {
 	wantRedirect(t, code, h, pos+"?done=confirmed-for")
 	_, body = f.get(t, pos+"?done=confirmed-for")
 	contains(t, body, "Marked confirmed.", w7.Name+" left it", "Deacon Norris took it (unconfirmed)",
-		"Deacon Norris confirmed", "Administrator (this computer)")
+		"Deacon Norris confirmed", "Admin Avery")
 	// Removed, then offered to the deacons (nobody on standby), then
 	// Norris's position.
 	if got := f.outboxKinds(t); got[0] != "removed" || got[1] != "offer" || got[len(got)-1] != "assigned" {

@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>Enter your code</h1>
+{{template "status" .}}
+<p>Open the authenticator app on your phone and type the 6-digit code it shows for Lineup.</p>
+<form method="post" action="/signin/code" novalidate>
+  {{template "csrf" .}}
+  {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+  {{template "input" (field .Form "code" "Authenticator code" "text" | required | auto "one-time-code" | mode "numeric" | hint "6 digits, such as 123 456. It changes every 30 seconds.")}}
+  <button type="submit" class="button confirm">Continue</button>
+</form>
+<p><a href="/signin/recovery{{with .Next}}?next={{.}}{{end}}">Lost your phone? Use a recovery code</a></p>
+{{end}}

@@ -2,11 +2,9 @@ package web
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"html/template"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,6 +12,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/admin"
+	"github.com/sfdeloach/lineup/internal/auth"
 	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/check"
 	"github.com/sfdeloach/lineup/internal/guide"
@@ -28,9 +27,10 @@ import (
 //     change with its audit entry, then redirects (303) to a page that
 //     says what was done (?done=key). A refused form is shown again with
 //     status 422, the values kept, and each problem by its field.
-//   - Every admin route goes through adminOnly: local requests only, a
-//     cross-origin check on POSTs, and the actor put in the context.
-//     Stage 7 replaces the first and last with sign-in and a session.
+//   - Every admin route goes through adminOnly (session.go): a
+//     cross-origin check on POSTs, a signed-in administrator who has
+//     passed the authenticator-app step, the form token (CSRF) on a
+//     POST, and the signed-in person as the actor.
 
 // adminPages are the admin templates: each page with the layout and the
 // shared admin parts (nav, form fields, error summary).
@@ -39,53 +39,42 @@ var adminPages = func() map[string]*template.Template {
 	for _, name := range []string{"admin", "officers", "officer", "deactivate", "staff-list", "staff", "roles", "leads", "audit",
 		"rosters", "homes", "calendar", "occasion", "ligonier", "calendar-confirm",
 		"unavailability", "unavailable", "unavailable-confirm", "evening-list", "evening", "evening-confirm", "rotation",
-		"service", "position", "override-confirm", "settings", "alerts", "guides", "guide-edit", "print"} {
+		"service", "position", "override-confirm", "settings", "alerts", "guides", "guide-edit", "print", "totp-reset"} {
 		m[name] = template.Must(template.New("").Funcs(adminFuncs).ParseFS(templateFS,
 			"templates/layout.html", "templates/admin-parts.html", "templates/"+name+".html"))
+	}
+	// Sign-in and a person's own pages use the same parts with their own
+	// nav (account-parts.html).
+	for _, name := range accountPages {
+		m[name] = template.Must(template.New("").Funcs(adminFuncs).ParseFS(templateFS,
+			"templates/layout.html", "templates/admin-parts.html", "templates/account-parts.html", "templates/"+name+".html"))
 	}
 	return m
 }()
 
-// adminRoute registers an admin handler behind adminOnly.
-func (s *Server) adminRoute(mux *http.ServeMux, pattern string, h http.HandlerFunc) {
-	mux.Handle(pattern, adminOnly(h))
-}
+// accountPages are the sign-in pages and a signed-in person's own pages.
+var accountPages = []string{"signin", "signin-sent", "signin-link", "signin-code", "signin-recovery",
+	"signin-enrol", "signin-codes", "me", "account-message"}
 
-// adminOnly guards every admin route until sign-in (Stage 7):
-//   - localOnly: from this machine, addressed to this machine;
-//   - http.CrossOriginProtection: a POST from another site open in the
-//     same browser is refused (the CSRF guard until Stage 7 adds tokens);
-//   - the actor for the audit log (ACC-8) goes in the request context.
-func adminOnly(h http.Handler) http.Handler {
-	cop := http.NewCrossOriginProtection()
-	return localOnly(cop.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, admin.Actor{By: admin.UI})))
-	})))
+// adminRoute registers an admin handler behind adminOnly, and notes
+// its pattern for the ACC-1 route table test.
+func (s *Server) adminRoute(mux *http.ServeMux, pattern string, h http.HandlerFunc) {
+	s.routes = append(s.routes, route{pattern, routeAdmin})
+	mux.Handle(pattern, s.adminOnly(h))
 }
 
 type actorKey struct{}
 
-// actor is who is making a change from the admin screens.
+// actor is who is making a change from the admin screens: the signed-in
+// administrator (ACC-8).
 func actor(r *http.Request) admin.Actor {
 	if a, ok := r.Context().Value(actorKey{}).(admin.Actor); ok {
 		return a
 	}
+	if u := user(r); u != nil {
+		return admin.Actor{By: u.Person.Ref.String()}
+	}
 	return admin.Actor{By: admin.UI}
-}
-
-// loopbackHost reports whether a Host header names this machine. A page
-// on another site can point its own name at 127.0.0.1 (DNS rebinding);
-// its requests then carry that name, and are refused.
-func loopbackHost(host string) bool {
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }
 
 // Page is what every admin page has.
@@ -95,6 +84,10 @@ type Page struct {
 	Done    string // what the last change did, from ?done=
 	Problem string // why the last change was refused, for the banner
 	Form    *Form  // the page's form, if it has one with problems
+
+	// Set from the request by renderAdmin, never by a handler.
+	User *signedInUser // who is signed in, or nil
+	CSRF string        // the session's form token, for the "csrf" template
 }
 
 // HasProblems reports whether the page shows a refused form.
@@ -144,6 +137,9 @@ var done = map[string]string{
 	"alerts-seen":         "Alerts marked seen.",
 	"guide-saved":         "Guide saved. Anyone opening the guide now sees it.",
 	"guide-reset":         "Guide reset to Lineup's text.",
+	"signed-out":          "You're signed out.",
+	"signed-out-all":      "You're signed out on every device.",
+	"totp-reset":          "Their authenticator app is reset, and they are signed out everywhere. They set up the app again when they next sign in.",
 }
 
 func (s *Server) page(r *http.Request, title, section string) Page {
@@ -157,8 +153,11 @@ func (p *Page) page() *Page { return p }
 
 // renderAdmin writes an admin page. A page showing problems gets
 // "Error: " in its title, so a screen reader hears it first.
-func (s *Server) renderAdmin(w http.ResponseWriter, status int, name string, data pager) {
+func (s *Server) renderAdmin(w http.ResponseWriter, r *http.Request, status int, name string, data pager) {
 	p := data.page()
+	if u := user(r); u != nil {
+		p.User, p.CSRF = u, auth.CSRF(u.Raw)
+	}
 	if p.HasProblems() && !strings.HasPrefix(p.Title, "Error: ") {
 		p.Title = "Error: " + p.Title
 	}
@@ -256,8 +255,8 @@ func pathID(r *http.Request, name string) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-func (s *Server) notFound(w http.ResponseWriter, what string) {
-	s.renderAdmin(w, http.StatusNotFound, "admin", &adminData{Page: Page{Title: "Not found"}, Missing: what})
+func (s *Server) notFound(w http.ResponseWriter, r *http.Request, what string) {
+	s.renderAdmin(w, r, http.StatusNotFound, "admin", &adminData{Page: Page{Title: "Not found"}, Missing: what})
 }
 
 // Field is one form control, for the "input", "radios" and "select"
@@ -265,6 +264,7 @@ func (s *Server) notFound(w http.ResponseWriter, what string) {
 // error tied to it with aria-describedby).
 type Field struct {
 	Name, Label, Type, Value, Error, Hint, Autocomplete string
+	Inputmode                                           string // such as "numeric", for a phone's keyboard
 	Key                                                 string // the id, when not the name
 	Required                                            bool
 	Options                                             []Option
@@ -331,6 +331,7 @@ var adminFuncs = template.FuncMap{
 	},
 	"hint": func(h string, f Field) Field { f.Hint = h; return f },
 	"auto": func(a string, f Field) Field { f.Autocomplete = a; return f },
+	"mode": func(m string, f Field) Field { f.Inputmode = m; return f },
 	// options adds choices as value, label pairs; the field comes last,
 	// as a pipeline passes it: field ... | options "A" "Team A".
 	"options": func(args ...any) (Field, error) {
@@ -359,8 +360,8 @@ var adminFuncs = template.FuncMap{
 	"prepend": func(v, label string, os []Option) []Option {
 		return append([]Option{{v, label}}, os...)
 	},
-	"rebuildData": func(ss []lineup.Service, back string) rebuildData { return rebuildData{ss, back} },
-	"grantList":   func(rows []access.GrantRow, role string) grantList { return grantList{rows, role} },
+	"rebuildData": func(ss []lineup.Service, back, csrf string) rebuildData { return rebuildData{ss, back, csrf} },
+	"grantList":   func(rows []access.GrantRow, role, csrf string) grantList { return grantList{rows, role, csrf} },
 	"guideTable": func(caption string, ps []guide.Part, d *guidesData) guideTable {
 		return guideTable{caption, ps, d}
 	},
@@ -421,6 +422,8 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	r("GET /admin/roles", s.roles)
 	r("POST /admin/roles", s.roleGrant)
 	r("POST /admin/roles/revoke", s.roleRevoke)
+	r("GET /admin/roles/totp/{person}", s.totpResetPage)
+	r("POST /admin/roles/totp/{person}", s.totpReset)
 
 	r("GET /admin/leads", s.leads)
 	r("POST /admin/leads/default", s.leadDefault)
@@ -489,9 +492,11 @@ type navItem struct {
 type rebuildData struct {
 	Drafts []lineup.Service
 	Back   string
+	CSRF   string
 }
 
 type grantList struct {
 	Rows []access.GrantRow
 	Role string
+	CSRF string
 }

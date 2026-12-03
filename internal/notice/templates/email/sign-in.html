@@ -1,0 +1,12 @@
+{{define "sign-in.html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your sign-in link for Lineup</title></head>
+<body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<p>{{.To.Name}},</p>
+<p>Here is the link you asked for to sign in to Lineup. Open it and tap <strong>Sign in</strong>.</p>
+<p><a href="{{.SignInURL}}" style="display:inline-block;padding:12px 20px;background:#1f4e79;color:#ffffff;text-decoration:none;border-radius:4px;font-size:20px">Open the sign-in page</a></p>
+<p>It works once, until {{.LinkWhen}} (15 minutes). If it has run out, ask for a new one on the sign-in page.</p>
+<p>If you didn't ask for this, you can ignore this email. Nobody can sign in as you without this link.</p>
+</body>
+</html>
+{{end}}

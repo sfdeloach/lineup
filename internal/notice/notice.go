@@ -76,6 +76,11 @@ type Payload struct {
 
 	// KindPacket: why it was sent (PacketWeekly, PacketPublish, PacketFreeze).
 	Reason string `json:"reason,omitempty"`
+
+	// KindSignIn: the requested link (auth.Payload).
+	LinkID int64 `json:"link_id,omitempty"`
+	// KindRecoveryUsed: how many recovery codes are left.
+	Left int `json:"left,omitempty"`
 }
 
 // Notice is everything a message needs, independent of channel.
@@ -124,6 +129,12 @@ type Notice struct {
 	// For a day's lineup notices (lineups.go).
 	Date    time.Time // the service date, midnight local
 	Lineups []Lineup  // that day's services, in order
+
+	// KindSignIn (ACC-4): the link and when it stops working.
+	SignInURL   string
+	LinkExpires time.Time
+	// KindRecoveryUsed (ACC-6): recovery codes left.
+	RecoveryLeft int
 
 	// KindPacket (NFR-13): why it was sent, what it holds, and its files.
 	Reason      string
@@ -279,6 +290,10 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 		return c.composeLeadDay(ctx, tx, it, o, p)
 	case KindPacket:
 		return c.composePacket(ctx, tx, it, o, p)
+	case KindSignIn:
+		return c.composeSignIn(ctx, tx, it, o, p)
+	case KindRecoveryUsed:
+		return c.composeRecoveryUsed(it, o, p)
 	}
 	return Notice{}, fmt.Errorf("notice: unknown kind %q", it.Kind)
 }

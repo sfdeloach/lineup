@@ -8,5 +8,5 @@
   {{range .Rows}}{{template "select" .Field}}{{end}}
   <button type="submit" class="button confirm">Save home positions</button>
 </form>
-{{template "drafts" (rebuildData .Drafts "/admin/rosters/homes")}}
+{{template "drafts" (rebuildData .Drafts "/admin/rosters/homes" .CSRF)}}
 {{end}}

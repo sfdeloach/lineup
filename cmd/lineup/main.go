@@ -8,6 +8,7 @@
 //	lineup pause | resume                       hold or release all outgoing messages (NFR-9)
 //	lineup jobs                                 list scheduled jobs and when they run
 //	lineup alerts [ack ID]                      list the administrator's open alerts, or mark one seen
+//	lineup totp reset EMAIL                     remove someone's authenticator app (a lost phone)
 //
 // Configuration comes from flags, or from these environment variables:
 //
@@ -17,6 +18,7 @@
 //	LINEUP_SMTP_ADDR  SMTP server host:port          (default localhost:1025, Mailpit)
 //	LINEUP_FROM       From address                   (default Lineup <lineup@example.org>)
 //	LINEUP_REPLY_TO   Reply-To address (NOT-7)       (default Church Office <office@example.org>)
+//	LINEUP_TRUSTED_PROXY  the proxy's address (Caddy), whose X-Forwarded-For names the client (default none)
 //
 // Real addresses belong in a git-ignored .env or *.local.* file, never in
 // the repository (NFR-14).
@@ -39,6 +41,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/admin"
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/audit"
 	"github.com/sfdeloach/lineup/internal/calendar"
@@ -47,6 +50,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/seed"
 	"github.com/sfdeloach/lineup/internal/settings"
@@ -74,6 +78,8 @@ commands:
   jobs      list scheduled jobs and when they run (nothing is sent)
   alerts    list open alerts, or mark one seen: lineup alerts ack 3
   audit     list the latest changes to people, roles, leads, rosters, the calendar and settings
+  totp      reset an administrator's authenticator app after a lost phone: lineup totp reset EMAIL
+            (he sets it up again at his next sign-in; for the last administrator, this is the only way)
 
 settings (flags override; run 'lineup <command> -h' for flags):
   LINEUP_DB         database file             (default lineup.db)
@@ -82,11 +88,12 @@ settings (flags override; run 'lineup <command> -h' for flags):
   LINEUP_SMTP_ADDR  SMTP server host:port     (default localhost:1025, Mailpit)
   LINEUP_FROM       From address              (default Lineup <lineup@example.org>)
   LINEUP_REPLY_TO   Reply-To address          (default Church Office <office@example.org>)
+  LINEUP_TRUSTED_PROXY  the proxy in front, such as 127.0.0.1 for Caddy (default none)
 `
 
 // config is shared by all commands.
 type config struct {
-	DB, Addr, BaseURL, SMTPAddr, From, ReplyTo string
+	DB, Addr, BaseURL, SMTPAddr, From, ReplyTo, TrustedProxy string
 }
 
 func env(key, def string) string {
@@ -103,6 +110,7 @@ func (c *config) flags(fs *flag.FlagSet) {
 	fs.StringVar(&c.SMTPAddr, "smtp", env("LINEUP_SMTP_ADDR", "localhost:1025"), "SMTP server host:port")
 	fs.StringVar(&c.From, "from", env("LINEUP_FROM", "Lineup <lineup@example.org>"), "From address")
 	fs.StringVar(&c.ReplyTo, "reply-to", env("LINEUP_REPLY_TO", "Church Office <office@example.org>"), "Reply-To address")
+	fs.StringVar(&c.TrustedProxy, "trusted-proxy", env("LINEUP_TRUSTED_PROXY", ""), "address of the proxy in front, whose X-Forwarded-For is trusted")
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -122,7 +130,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&seedFile, "file", seedFile, "seed file")
 	case "generate":
 		fs.StringVar(&times, "times", times, "start times of the 1st and 2nd services, HH:MM,HH:MM")
-	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit", "calendar":
+	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit", "calendar", "totp":
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -156,6 +164,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdAudit(ctx, c, stdout)
 	case "calendar":
 		err = cmdCalendar(ctx, c, fs.Args(), stdout)
+	case "totp":
+		err = cmdTOTP(ctx, c, fs.Args(), stdout)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "lineup %s: %v\n", cmd, err)
@@ -281,8 +291,8 @@ func cmdPublish(ctx context.Context, c config, args []string, out io.Writer) err
 	return nil
 }
 
-// actorCLI marks changes made from the command line, which has no
-// sign-in yet (Stage 7).
+// actorCLI marks changes made from the command line: whoever can run it
+// has signed in to the server itself.
 const actorCLI = "cli"
 
 func cmdSettings(ctx context.Context, c config, args []string, out io.Writer) error {
@@ -392,6 +402,39 @@ func cmdAlerts(ctx context.Context, c config, args []string, out io.Writer) erro
 	return errors.New("want no arguments, or: ack ID")
 }
 
+// cmdTOTP resets someone's authenticator app (ACC-6): the break-glass
+// path when the last administrator has lost his phone and his recovery
+// codes (NFR-5). It needs the server, so it needs the server's own
+// two-step sign-in.
+func cmdTOTP(ctx context.Context, c config, args []string, out io.Writer) error {
+	if len(args) != 2 || args[0] != "reset" {
+		return errors.New("want: reset EMAIL")
+	}
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	p, err := person.ByEmail(ctx, d, args[1])
+	if errors.Is(err, person.ErrNotFound) {
+		return fmt.Errorf("nobody in Lineup has the address %s", args[1])
+	}
+	if err != nil {
+		return err
+	}
+	had, err := admin.ResetTOTP(ctx, d, admin.Actor{By: actorCLI}, p.Ref, time.Now())
+	if err != nil {
+		return err
+	}
+	if !had {
+		fmt.Fprintf(out, "%s had no authenticator app. Signed out everywhere.\n", p.Name)
+		return nil
+	}
+	fmt.Fprintf(out, "Removed %s's authenticator app and recovery codes, and signed them out everywhere.\n"+
+		"At their next sign-in by email link they set up the app again.\n", p.Name)
+	return nil
+}
+
 // cmdAudit lists the latest audit entries (ACC-8), newest first, names only.
 func cmdAudit(ctx context.Context, c config, out io.Writer) error {
 	d, err := db.OpenMigrated(ctx, c.DB)
@@ -441,6 +484,7 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 		Renderer: notice.Composer{BaseURL: strings.TrimRight(c.BaseURL, "/")},
 		Senders:  map[string]outbox.Sender{outbox.Email: outbox.SMTPSender{Addr: c.SMTPAddr, From: *from, ReplyTo: *replyTo}},
 		Hold:     settings.Hold(d), // NFR-9
+		Unheld:   []string{notice.KindSignIn},
 		Log:      log,
 	}
 	workerDone := make(chan error, 1)
@@ -451,9 +495,10 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	schedDone := make(chan error, 1)
 	go func() { schedDone <- sched.Loop(ctx, time.Minute) }()
 
+	site := &web.Server{DB: d, Log: log, BaseURL: strings.TrimRight(c.BaseURL, "/"), TrustedProxy: c.TrustedProxy}
 	srv := &http.Server{
 		Addr:              c.Addr,
-		Handler:           (&web.Server{DB: d, Log: log}).Handler(),
+		Handler:           site.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -461,7 +506,7 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.ListenAndServe() }()
-	log.Info("lineup serving", "addr", c.Addr, "admin", "http://"+c.Addr+"/admin", "smtp", c.SMTPAddr)
+	log.Info("lineup serving", "addr", c.Addr, "sign-in", strings.TrimRight(c.BaseURL, "/")+"/signin", "smtp", c.SMTPAddr)
 
 	select {
 	case err := <-serveErr:

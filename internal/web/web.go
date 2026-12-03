@@ -12,7 +12,6 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"time"
 
@@ -45,6 +44,15 @@ type Server struct {
 	DB  *sql.DB
 	Now func() time.Time // defaults to time.Now
 	Log *slog.Logger     // defaults to slog.Default()
+	// BaseURL is where the site is served, such as https://lineup.example.org.
+	// Over https the session cookie is Secure.
+	BaseURL string
+	// TrustedProxy is the address of the proxy in front (Caddy), whose
+	// X-Forwarded-For names the client. Empty: none is trusted.
+	TrustedProxy string
+
+	routes        []route // registered by Handler, for the ACC-1 test
+	signinLimiter *limiter
 }
 
 func (s *Server) now() time.Time {
@@ -68,6 +76,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /a/{token}", s.actionSubmit)
 	mux.HandleFunc("POST /a/{token}/standby", s.standbyInstead)
 	mux.HandleFunc("GET /guide/{code}", s.guide)
+	if s.signinLimiter == nil {
+		s.signinLimiter = newLimiter(signinLimit, signinWindow)
+	}
+	s.routes = nil
+	s.signinRoutes(mux)
 	s.adminRoutes(mux)
 	static, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
@@ -85,22 +98,6 @@ func secureHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Robots-Tag", "noindex, nofollow")
-		next.ServeHTTP(w, r)
-	})
-}
-
-// localOnly refuses requests that don't come from this machine, or that
-// are addressed to another name for it (see loopbackHost). The admin
-// screens have no sign-in yet (ACC-4, ACC-6 come in Stage 7), so they
-// are reachable only locally.
-func localOnly(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		ip := net.ParseIP(host)
-		if err != nil || ip == nil || !ip.IsLoopback() || !loopbackHost(r.Host) {
-			http.Error(w, "Forbidden", http.StatusForbidden)
-			return
-		}
 		next.ServeHTTP(w, r)
 	})
 }

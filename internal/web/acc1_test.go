@@ -1,0 +1,139 @@
+package web_test
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sfdeloach/lineup/internal/auth"
+	"github.com/sfdeloach/lineup/internal/web"
+)
+
+var reWildcard = regexp.MustCompile(`\{[^}]+\}`)
+
+// fill gives a route pattern's wildcards a value. The guards run before
+// a handler reads them, so for the refused roles any value will do; for
+// the administrator a missing record is a 404, which is still "let in".
+func fill(pattern string, f fx) (method, path string) {
+	method, path, _ = strings.Cut(pattern, " ")
+	path = strings.TrimSuffix(path, "{$}")
+	vals := map[string]string{"{id}": strconv.FormatInt(f.ss[0].ID, 10), "{team}": "A", "{key}": "2027-01-03-morning",
+		"{year}": "2027", "{service}": strconv.FormatInt(f.ss[0].ID, 10), "{date}": "2027-01-03", "{code}": "L1",
+		"{person}": "staff:1", "{token}": strings.Repeat("A", 43)}
+	path = reWildcard.ReplaceAllStringFunc(path, func(w string) string {
+		if v, ok := vals[w]; ok {
+			return v
+		}
+		return "1"
+	})
+	return method, path
+}
+
+// ACC-1: every route against every role. Admin routes let in only a
+// signed-in administrator past the app step; everyone else is sent to
+// sign in, sent to the app step, or refused. A route added without a
+// guard fails here, because every registered route is tried.
+func TestRouteTable(t *testing.T) {
+	f := newFx(t)
+	s := &web.Server{DB: f.d, Now: func() time.Time { return now }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	h := s.Handler()
+	routes := web.Routes(s)
+	f.d.Exec(`DELETE FROM sessions`)
+
+	var admins int
+	for pattern, kind := range routes {
+		_, path, _ := strings.Cut(pattern, " ")
+		if strings.HasPrefix(path, "/admin") != (kind == "admin") {
+			t.Errorf("%s is %s", pattern, kind)
+		}
+		if kind == "admin" {
+			admins++
+		}
+	}
+	if admins < 60 {
+		t.Fatalf("only %d admin routes registered", admins)
+	}
+
+	f.d.Exec(`UPDATE officers SET active = 0 WHERE name = 'Elder Dawson'`)
+	type who struct {
+		name, kind, person string
+		mfa                bool
+		cookie             string
+	}
+	whos := []who{
+		{name: "anonymous"},
+		{"elder (RE)", "officer", "Elder Able", false, ""},
+		{"deacon", "officer", "Deacon Zeller", false, ""},
+		{"pastor (TE)", "officer", "Pastor Allen", false, ""},
+		{"viewer", "staff", "Assistant Ford", false, ""},
+		{"admin, no app code", "staff", "Admin Avery", false, ""},
+		{"admin", "staff", "Admin Avery", true, ""},
+		{"packet mailbox", "staff", "Fallback Mailbox", false, ""},
+		{"deactivated", "officer", "Elder Dawson", false, ""},
+	}
+	req := func(w who, method, path string) *httptest.ResponseRecorder {
+		var r *http.Request
+		if method == "POST" {
+			form := url.Values{}
+			if w.cookie != "" {
+				form.Set("csrf", auth.CSRF(w.cookie))
+			}
+			r = httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+		} else {
+			r = httptest.NewRequest(method, path, nil)
+		}
+		if w.cookie != "" {
+			r.AddCookie(&http.Cookie{Name: sessionCookie, Value: w.cookie})
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	// toSignIn: the guard sent him to sign in (not a page's own redirect
+	// to /signin?done=…, as signing out does).
+	toSignIn := func(rec *httptest.ResponseRecorder) bool {
+		loc := rec.Header().Get("Location")
+		return rec.Code == http.StatusSeeOther && (loc == "/signin" || strings.HasPrefix(loc, "/signin?next="))
+	}
+
+	for pattern, kind := range routes {
+		method, path := fill(pattern, f)
+		for _, w := range whos {
+			if w.person != "" { // a session of his own for each request: some routes sign out
+				w.cookie = sessionFor(t, f.d, w.kind, w.person, now, w.mfa)
+			}
+			if kind == "admin" && method == "POST" && w.name == "admin" {
+				continue // the administrator's POSTs are the screens' own tests
+			}
+			rec := req(w, method, path)
+			loc := rec.Header().Get("Location")
+			var ok bool
+			switch {
+			case kind == "public":
+				ok = rec.Code < 500
+			case w.name == "anonymous", w.name == "packet mailbox", w.name == "deactivated":
+				ok = toSignIn(rec)
+			case kind == "signed-in":
+				ok = rec.Code < 500 && !toSignIn(rec)
+			case w.name == "admin, no app code":
+				ok = rec.Code == http.StatusSeeOther && strings.HasPrefix(loc, "/signin/enrol")
+			case w.name == "admin":
+				ok = rec.Code != http.StatusForbidden && !toSignIn(rec) && rec.Code < 500
+			default: // officers and viewers on admin routes
+				ok = rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), "for administrators")
+			}
+			if !ok {
+				t.Errorf("%s as %s: %d %s", pattern, w.name, rec.Code, loc)
+			}
+		}
+	}
+}

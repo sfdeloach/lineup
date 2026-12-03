@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>Sign in to Lineup</h1>
+{{template "status" .}}
+<p>Enter your email address. We'll email you a link that signs you in: there's no password to remember.</p>
+<form method="post" action="/signin" novalidate>
+  {{template "csrf" .}}
+  {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+  {{template "input" (field .Form "email" "Email address" "email" | required | auto "email" | hint "The address Lineup emails you at.")}}
+  <button type="submit" class="button confirm">Email me a sign-in link</button>
+</form>
+{{end}}

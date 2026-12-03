@@ -18,16 +18,29 @@
     {{template "navlink" (navItem .Section "audit" "/admin/audit" "Audit log")}}
   </ul>
 </nav>
+{{template "who" .}}
 {{end}}
+
+{{/* Who is signed in, his own page, and signing out (ACC-9). */}}
+{{define "who"}}{{with .User}}
+<div class="signed-in">
+  <span>Signed in as <strong>{{.Person.Name}}</strong></span>
+  <a href="/me">My page</a>{{if .Admin}} <a href="/admin">Administration</a>{{end}}
+  <form method="post" action="/signout" class="inline" novalidate>
+    {{template "csrf" $}}
+    <button type="submit" class="button small secondary">Sign out</button>
+  </form>
+</div>
+{{end}}{{end}}
 
 {{define "navlink"}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}
 
-{{/* Every admin form includes this. Empty until Stage 7 adds CSRF tokens. */}}
-{{define "csrf"}}{{end}}
+{{/* Every form includes this: the session's form token (CSRF), taken
+     from the request by renderAdmin. Empty when nobody is signed in. */}}
+{{define "csrf"}}{{with .CSRF}}<input type="hidden" name="csrf" value="{{.}}">{{end}}{{end}}
 
-{{/* The banner after a change, and the notice that this is local only. */}}
+{{/* The banner after a change, the problem banner and the error summary. */}}
 {{define "status"}}
-<p class="note local">Local access only: these screens have no sign-in yet.</p>
 {{with .Done}}<p class="banner ok" role="status">{{.}}</p>{{end}}
 {{with .Problem}}<div class="banner warn" role="alert"><p><strong>That wasn't done.</strong> {{.}}</p></div>{{end}}
 {{with .Form}}{{if .Problems}}
@@ -43,7 +56,7 @@
   <label for="{{.ID}}">{{.Label}}{{if .Required}} <span class="req">(required)</span>{{end}}</label>
   {{with .Hint}}<p class="hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
   {{with .Error}}<p class="error" id="{{$.ID}}-error"><strong>Error:</strong> {{.}}</p>{{end}}
-  <input id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{with .Autocomplete}} autocomplete="{{.}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{with .Describe}} aria-describedby="{{.}}"{{end}}>
+  <input id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{with .Autocomplete}} autocomplete="{{.}}"{{end}}{{with .Inputmode}} inputmode="{{.}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{with .Describe}} aria-describedby="{{.}}"{{end}}>
 </div>
 {{end}}
 

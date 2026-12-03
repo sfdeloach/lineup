@@ -4,7 +4,8 @@ How Lineup's admin screens are built, so each new one works the same way.
 Set in Stage 6 with the people-and-roles screens (officers, staff,
 roles, day-of leads, audit log), and followed by the rosters,
 calendar, unavailability, evening, lineup override, settings, alerts,
-guides and print screens.
+guides and print screens, and in Stage 7 by the sign-in pages and My
+page.
 
 ## Where things live
 
@@ -30,24 +31,38 @@ guides and print screens.
 - Add the page to the nav in `admin-parts.html`. Every screen should be
   one or two clicks from any other.
 
-## Guards until sign-in (Stage 7)
+## Guards (Stage 7)
 
-`adminOnly` applies, in order:
+`adminOnly` (`internal/web/session.go`) applies, in order:
 
-1. `localOnly`: the request comes from this machine **and** its Host
-   header names this machine (`localhost`, `127.0.0.1`, `[::1]`). The
-   second check stops a page elsewhere reaching the screens by pointing
-   its own name at 127.0.0.1 (DNS rebinding).
-2. `http.CrossOriginProtection` (standard library): a POST that another
+1. `http.CrossOriginProtection` (standard library): a POST that another
    site's page sends from the same browser is refused, using the
    `Sec-Fetch-Site` and `Origin` headers.
-3. The actor goes in the request context. Until sign-in it is `admin-ui`.
+2. A signed-in session (`signedIn`). Someone not signed in is sent to
+   `/signin?next=<the page>` (303), and comes back to it afterwards.
+   Who he is and his roles are read again on every request, so
+   deactivating him or removing a role takes effect at once.
+3. On a POST, the session's form token (CSRF): every form has
+   `{{template "csrf" .}}`, which writes a hidden `csrf` field, and a
+   POST without the right one is refused (403). It covers older
+   browsers that send neither header step 1 reads. `renderAdmin` takes
+   the token from the request and puts it on `Page`; handlers never set
+   it. A shared template part that holds a form gets it passed in (see
+   `grantList` and `rebuildData`).
+4. The administrator role, or a 403 page; and the authenticator-app
+   step passed in this session, or a 303 to `/signin/code` (or
+   `/signin/enrol` the first time).
+5. The actor for the audit log is the signed-in person (`staff:1`,
+   `officer:3`), shown by name.
 
-Stage 7 replaces 1 with sign-in and a session, and 3 with the signed-in
-person. Every form already includes `{{template "csrf" .}}` (a test
-checks this). Stage 7 fills it in if it adds tokens; it should get the
-token from the request, not from the template's data. Handlers don't
-change.
+`adminRoute` also notes each pattern, so the ACC-1 route table test
+(`acc1_test.go`) tries every admin route as every role. A route added
+any other way fails that test.
+
+The sign-in pages and **My page** use the same layout and form parts,
+with `account-parts.html` in place of the admin nav: they are listed in
+`accountPages`. Every page shows who is signed in, with My page,
+Administration (for administrators) and a Sign out button.
 
 ## Handling a form
 
@@ -100,8 +115,7 @@ POST → parseForm (64 KB limit, fields trimmed)
 - A page's data struct embeds `Page` (title, nav section, done message,
   problem banner, form) and is passed as a pointer to `renderAdmin`.
 - Start each page with `<h1>` and then `{{template "status" .}}`, which
-  shows the local-only note, the done banner, the problem banner and the
-  error summary.
+  shows the done banner, the problem banner and the error summary.
 - Build controls with the shared parts, never by hand:
 
   ```text
@@ -122,7 +136,8 @@ POST → parseForm (64 KB limit, fields trimmed)
   shown as `<optgroup>`), such as standby men before everyone else.
 
   `hint "…"` adds a hint. `key` gives a control its own id when a page
-  has several forms with the same field name.
+  has several forms with the same field name. `mode "numeric"` sets
+  `inputmode`, for a phone's number keyboard.
 - Lists are `<table class="stack">` with a `<caption>`, `th scope`, and a
   `data-label` on every cell. On a phone each row becomes a labelled card.
 - Contact details (ACC-7): admin pages may show emails and mobiles.
@@ -134,7 +149,7 @@ POST → parseForm (64 KB limit, fields trimmed)
 
 A page meant for paper (the final lineup, DAY-4) uses the normal layout
 and the `@media print` rules in `app.css`: the header, nav, skip link,
-banners and anything marked `noprint` (or the `local` note) are hidden,
+banners, who is signed in and anything marked `noprint` are hidden,
 text is black on white, tables print as tables even where the phone
 layout turns them into cards, and each `print-service` section starts a
 new sheet. Paper may be left lying about, so a printed page shows names

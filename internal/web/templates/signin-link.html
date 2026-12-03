@@ -1,0 +1,9 @@
+{{define "content"}}
+<h1>Sign in as {{.Name}}</h1>
+<p>Tap the button to finish signing in on this device.</p>
+<form method="post" action="{{.Action}}" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button confirm">Sign in</button>
+</form>
+<p class="note">Not {{.Name}}? Don't tap the button: close this page.</p>
+{{end}}

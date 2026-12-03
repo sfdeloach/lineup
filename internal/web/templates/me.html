@@ -1,0 +1,57 @@
+{{define "content"}}
+<h1>My page</h1>
+{{template "status" .}}
+<p>Signed in as <strong>{{.User.Person.Name}}</strong>.</p>
+
+{{if .Officer}}
+<h2>Your upcoming positions</h2>
+{{if .Held}}
+<table class="stack">
+  <caption>Positions you hold in published lineups, soonest first</caption>
+  <thead><tr><th scope="col">When</th><th scope="col">Service</th><th scope="col">Position</th><th scope="col">Status</th><th scope="col">Guide</th></tr></thead>
+  <tbody>
+  {{range .Held}}<tr>
+    <td data-label="When">{{when .Service}}</td>
+    <td data-label="Service">{{service_name .Service}}</td>
+    <td data-label="Position">{{.Assignment.Position.Name}} ({{.Assignment.Position.Code}})</td>
+    <td data-label="Status">{{if eq .Assignment.State "confirmed"}}Confirmed{{else}}Not yet confirmed{{end}}</td>
+    <td data-label="Guide"><a href="/guide/{{.Assignment.Position.Code}}">Guide for {{.Assignment.Position.Code}}</a></td>
+  </tr>
+  {{end}}</tbody>
+</table>
+<p class="note">To confirm or release a position, use the links in the email you were sent about it.</p>
+{{else}}
+<p>You have no upcoming positions in published lineups.</p>
+{{end}}
+{{end}}
+
+<h2>Your contact details</h2>
+<dl class="detail">
+  <div><dt>Email</dt><dd>{{.Email}}</dd></div>
+  {{if .Officer}}<div><dt>Mobile</dt><dd>{{with .Mobile}}{{phone .}}{{else}}None given{{end}}</dd></div>{{end}}
+</dl>
+<p class="note">Only you and Lineup's administrators see these. To change them, ask the church office.</p>
+
+{{if .Admin}}
+<h2>Your authenticator app</h2>
+{{if .Enrolled}}
+<p>Set up. You have <strong>{{.Left}}</strong> unused recovery {{if eq .Left 1}}code{{else}}codes{{end}}.</p>
+{{if .MFA}}
+<form method="post" action="/me/recovery-codes" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button secondary">Make new recovery codes</button>
+</form>
+<p class="note">A new set replaces your old codes.</p>
+{{end}}
+{{else}}
+<p>Not set up yet. You'll set it up the next time you open an administration page.</p>
+{{end}}
+{{end}}
+
+<h2>Signing out</h2>
+<p>You stay signed in on this device until you sign out, or after {{if .MFA}}2 hours without using Lineup{{else}}30 days without using Lineup{{end}}.</p>
+<form method="post" action="/signout/all" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button release">Sign out on every device</button>
+</form>
+{{end}}

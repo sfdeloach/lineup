@@ -1,0 +1,14 @@
+{{define "recovery-used.subject"}}A recovery code was used to sign in to Lineup{{end}}
+
+{{define "recovery-used.text"}}
+{{.To.Name}},
+
+One of your Lineup recovery codes was just used to sign in, in place of
+your authenticator app. Each code works once. You have {{.RecoveryLeft}} left.
+{{if lt .RecoveryLeft 4}}
+Please make a new set on your page in Lineup ({{.SignInURL}}) and put
+the printed copy somewhere safe.
+{{end}}
+If this wasn't you, reply to this email at once: someone may have your
+email and your codes.
+{{end}}

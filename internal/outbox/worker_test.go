@@ -327,6 +327,27 @@ func TestWorkerHold(t *testing.T) {
 	}
 }
 
+// NFR-9, ACC-4: kinds in Unheld go out while held; the rest wait.
+func TestWorkerUnheld(t *testing.T) {
+	f := newWorker(t, stubRenderer{})
+	f.w.Hold = func(context.Context) (bool, error) { return true, nil }
+	f.w.Unheld = []string{"sign-in"}
+	f.enqueue(t, "news")
+	if _, err := outbox.Enqueue(context.Background(), f.d, outbox.Item{SendKey: "link", Kind: "sign-in",
+		To: person.OfficerRef(f.ableID)}, f.clock.t); err != nil {
+		t.Fatal(err)
+	}
+	if st := f.run(t); !st.Held || st.Sent != 1 {
+		t.Errorf("held run: %+v", st)
+	}
+	if it := f.item(t, "link"); it.Status != outbox.Sent {
+		t.Errorf("sign-in item %s, want sent", it.Status)
+	}
+	if it := f.item(t, "news"); it.Status != outbox.Queued {
+		t.Errorf("other item %s, want queued", it.Status)
+	}
+}
+
 // A worker stopped before it begins returns cleanly, so serve shuts down
 // without an error when cancelled at once.
 func TestWorkerRunCancelledBeforeStart(t *testing.T) {

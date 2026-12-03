@@ -72,7 +72,7 @@ func (s *Server) unavailList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Officers = append([]Option{{"", "Everyone"}}, os...)
-	s.renderAdmin(w, http.StatusOK, "unavailability", &d)
+	s.renderAdmin(w, r, http.StatusOK, "unavailability", &d)
 }
 
 func (s *Server) unavailNew(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +90,7 @@ func (s *Server) unavailForm(w http.ResponseWriter, r *http.Request, status int,
 	d := unavailData{Page: s.page(r, "Add unavailability", "unavailability"),
 		Officers: append([]Option{{"", "Choose an officer"}}, os...)}
 	d.Form = f
-	s.renderAdmin(w, status, "unavailable", &d)
+	s.renderAdmin(w, r, status, "unavailable", &d)
 }
 
 type unavailConfirmData struct {
@@ -135,7 +135,7 @@ func (s *Server) unavailCreate(w http.ResponseWriter, r *http.Request) {
 		for _, k := range f.Order {
 			d.Hidden = append(d.Hidden, Option{k, f.Get(k)})
 		}
-		s.renderAdmin(w, http.StatusOK, "unavailable-confirm", d)
+		s.renderAdmin(w, r, http.StatusOK, "unavailable-confirm", d)
 	case err != nil:
 		s.serverError(w, r, err)
 	default:
@@ -149,7 +149,7 @@ var officerPath = regexp.MustCompile(`^/admin/officers/[0-9]+$`)
 func (s *Server) unavailRemove(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
-		s.notFound(w, "unavailability")
+		s.notFound(w, r, "unavailability")
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
@@ -159,7 +159,7 @@ func (s *Server) unavailRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := admin.RemoveUnavailability(r.Context(), s.DB, actor(r), id, s.now())
 	if errors.Is(err, unavail.ErrNotFound) {
-		s.notFound(w, "unavailability")
+		s.notFound(w, r, "unavailability")
 		return
 	}
 	if err != nil {

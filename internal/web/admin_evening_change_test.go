@@ -161,11 +161,12 @@ func TestEveningDeaconScreen(t *testing.T) {
 func TestEveningStartedScreen(t *testing.T) {
 	f := newFx(t)
 	f.publishedJanEvening(t)
-	started := &web.Server{DB: f.d, Now: func() time.Time { return time.Date(2027, 1, 17, 23, 30, 0, 0, time.UTC) },
+	at := time.Date(2027, 1, 17, 23, 30, 0, 0, time.UTC)
+	started := &web.Server{DB: f.d, Now: func() time.Time { return at },
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	g := fx{d: f.d, h: started.Handler()}
+	g := fx{d: f.d, h: started.Handler(), cookie: adminSession(t, f.d, at)}
 	_, body := g.get(t, "/admin/evening/2027-01-evening")
-	if strings.Contains(body, `<form method="post"`) {
+	if strings.Contains(body, `<form method="post" action="/admin/evening`) {
 		t.Error("a started service has a form")
 	}
 	contains(t, body, "The service has started")

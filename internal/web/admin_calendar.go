@@ -90,7 +90,7 @@ func (s *Server) calendarView(w http.ResponseWriter, r *http.Request) {
 	if v := r.URL.Query().Get("from"); v != "" {
 		t, err := time.Parse("2006-01", v)
 		if err != nil || t.Year() < 2000 || t.Year() > 2199 {
-			s.notFound(w, "month")
+			s.notFound(w, r, "month")
 			return
 		}
 		start = t
@@ -144,7 +144,7 @@ func (s *Server) calendarView(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Ligonier = append(d.Ligonier, lr)
 	}
-	s.renderAdmin(w, http.StatusOK, "calendar", d)
+	s.renderAdmin(w, r, http.StatusOK, "calendar", d)
 }
 
 func lineupState(ss []lineup.Service, o calendar.Occasion, days int) string {
@@ -213,7 +213,7 @@ func (s *Server) findOccasion(w http.ResponseWriter, r *http.Request) (calendar.
 	}
 	o, err := calendar.Find(r.Context(), s.DB, set.Calendar, r.PathValue("key"))
 	if errors.Is(err, calendar.ErrNotFound) {
-		s.notFound(w, "calendar date")
+		s.notFound(w, r, "calendar date")
 		return o, set, false
 	}
 	if err != nil {
@@ -236,7 +236,7 @@ func (s *Server) occasionPage(w http.ResponseWriter, r *http.Request, status int
 	// The template reads the values from the form; the error summary
 	// shows only when it holds problems.
 	d.Page.Form, d.Problem = f, problem
-	s.renderAdmin(w, status, "occasion", d)
+	s.renderAdmin(w, r, status, "occasion", d)
 }
 
 func (s *Server) occasionShow(w http.ResponseWriter, r *http.Request) {
@@ -251,7 +251,7 @@ func (s *Server) occasionNew(w http.ResponseWriter, r *http.Request) {
 	f.Values["action"], f.Values["format"] = "change", calendar.Morning
 	d := &occasionData{Page: s.page(r, "Add a service", "calendar"), Adding: true, Action: "/admin/calendar"}
 	d.Page.Form = f
-	s.renderAdmin(w, http.StatusOK, "occasion", d)
+	s.renderAdmin(w, r, http.StatusOK, "occasion", d)
 }
 
 // calendarRefusal answers a calendar change that wasn't made: field
@@ -320,7 +320,7 @@ func (s *Server) occasionAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	d := &occasionData{Page: s.page(r, "Add a service", "calendar"), Adding: true, Action: "/admin/calendar"}
 	d.Page.Form = f
-	s.renderAdmin(w, http.StatusUnprocessableEntity, "occasion", d)
+	s.renderAdmin(w, r, http.StatusUnprocessableEntity, "occasion", d)
 }
 
 func (s *Server) occasionReset(w http.ResponseWriter, r *http.Request) {
@@ -379,13 +379,13 @@ func pathYear(r *http.Request) (int, bool) {
 func (s *Server) ligonierPage(w http.ResponseWriter, r *http.Request, status int, year int, f *Form, problem string) {
 	d := &ligonierData{Page: s.page(r, fmt.Sprintf("Ligonier Sunday %d", year), "calendar"), Year: year}
 	d.Page.Form, d.Problem = f, problem
-	s.renderAdmin(w, status, "ligonier", d)
+	s.renderAdmin(w, r, status, "ligonier", d)
 }
 
 func (s *Server) ligonierShow(w http.ResponseWriter, r *http.Request) {
 	y, ok := pathYear(r)
 	if !ok {
-		s.notFound(w, "year")
+		s.notFound(w, r, "year")
 		return
 	}
 	lig, err := calendar.Ligonier(r.Context(), s.DB, y)
@@ -401,7 +401,7 @@ func (s *Server) ligonierShow(w http.ResponseWriter, r *http.Request) {
 func (s *Server) ligonierSave(w http.ResponseWriter, r *http.Request) {
 	y, ok := pathYear(r)
 	if !ok {
-		s.notFound(w, "year")
+		s.notFound(w, r, "year")
 		return
 	}
 	f, err := parseForm(w, r, "date")
@@ -449,5 +449,5 @@ func (s *Server) confirmPage(w http.ResponseWriter, r *http.Request, im flow.Imp
 			d.Hidden = append(d.Hidden, Option{k, f.Get(k)})
 		}
 	}
-	s.renderAdmin(w, http.StatusOK, "calendar-confirm", d)
+	s.renderAdmin(w, r, http.StatusOK, "calendar-confirm", d)
 }

@@ -1,0 +1,13 @@
+{{define "content"}}
+<h1>Use a recovery code</h1>
+{{template "status" .}}
+<p>Type one of the recovery codes you printed or wrote down when you set up your authenticator app. Each code works once, and you'll be emailed to say one was used.</p>
+<form method="post" action="/signin/recovery" novalidate>
+  {{template "csrf" .}}
+  {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+  {{template "input" (field .Form "code" "Recovery code" "text" | required | auto "off" | hint "10 letters and numbers, such as abcde-fghij.")}}
+  <button type="submit" class="button confirm">Continue</button>
+</form>
+<p><a href="/signin/code{{with .Next}}?next={{.}}{{end}}">Use your authenticator app instead</a></p>
+<p class="note">No phone and no codes? Another administrator can reset your app from the Roles page.</p>
+{{end}}

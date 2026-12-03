@@ -4,7 +4,7 @@
 <p>Every officer can serve and sees the lineup. Administrators can change anything; viewers (staff only) see the lineup and receive it when it's published and when it's final. There must always be at least one active administrator.</p>
 
 <h2>Administrators</h2>
-{{template "grants" (grantList .Admins "admin")}}
+{{template "grants" (grantList .Admins "admin" .CSRF)}}
 <form method="post" action="/admin/roles" class="inline" novalidate>
   {{template "csrf" .}}
   <input type="hidden" name="role" value="admin">
@@ -13,7 +13,7 @@
 </form>
 
 <h2>Viewers</h2>
-{{template "grants" (grantList .Viewers "viewer")}}
+{{template "grants" (grantList .Viewers "viewer" .CSRF)}}
 <form method="post" action="/admin/roles" class="inline" novalidate>
   {{template "csrf" .}}
   <input type="hidden" name="role" value="viewer">
@@ -23,7 +23,7 @@
 
 <h2>Fallback packet mailbox</h2>
 <p>The fallback packet (officers with their contact details, both base rosters, the next lineups and the rotation order) is emailed here every week and whenever a date's lineups are published or become final, so the church can run Communion by email if Lineup can't be used. Choose a restricted church mailbox, added on the Staff page, that only those who need it can open. Set the mailbox to delete messages older than 30 days.</p>
-{{template "grants" (grantList .Packets "packet")}}
+{{template "grants" (grantList .Packets "packet" .CSRF)}}
 <form method="post" action="/admin/roles" class="inline" novalidate>
   {{template "csrf" .}}
   <input type="hidden" name="role" value="packet">
@@ -40,11 +40,12 @@
     <span class="who"><a href="{{if eq .Holder.Ref.Kind "officer"}}/admin/officers/{{else}}/admin/staff/{{end}}{{.Holder.Ref.ID}}">{{.Holder.Name}}</a>
       <span class="meta">{{if eq .Holder.Ref.Kind "officer"}}officer{{else}}staff{{end}}{{if not .Holder.Active}} · inactive, so the role gives no access{{end}}</span></span>
     <form method="post" action="/admin/roles/revoke">
-      {{template "csrf" .}}
+      {{template "csrf" $}}
       <input type="hidden" name="role" value="{{$.Role}}">
       <input type="hidden" name="person" value="{{.Holder.Ref}}">
       <button type="submit" class="button small release">Remove<span class="visually-hidden"> {{.Holder.Name}} as {{$.Role}}</span></button>
     </form>
+    {{if eq $.Role "admin"}}<a href="/admin/roles/totp/{{.Holder.Ref}}">Reset authenticator app<span class="visually-hidden"> for {{.Holder.Name}}</span></a>{{end}}
   </li>
 {{end}}
 </ul>

@@ -85,7 +85,7 @@ type adminOpening struct {
 
 // Tel is a tap-to-call link for a stored mobile number, which is in
 // E.164 form, checked on entry (OFF-1). Administrators may see contacts
-// (ACC-7); this page is local only until sign-in.
+// (ACC-7); this page is for a signed-in administrator only.
 func (adminData) Tel(mobile string) template.URL { return template.URL("tel:" + mobile) }
 
 // NextDue is when the next job runs, e.g. "Wed Dec 30, 9:00 am".
@@ -154,7 +154,7 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.renderAdmin(w, http.StatusOK, "admin", &d)
+	s.renderAdmin(w, r, http.StatusOK, "admin", &d)
 }
 
 // serviceDetail gathers one service's lineup for the admin pages: each

@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base32"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
@@ -23,6 +25,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/settings"
+	"github.com/sfdeloach/lineup/internal/totp"
 	"github.com/sfdeloach/lineup/internal/web"
 )
 
@@ -155,7 +158,10 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("GET confirm: %d", code)
 		}
 	}
-	_, admin := get(srv.URL + "/admin")
+	// The administrator signs in (ACC-4, ACC-6): asks for a link, opens
+	// it, taps the button, sets up his app and types its code.
+	adminGet := signIn(t, srv.URL, w, rec, "admin.avery@example.org")
+	_, admin := adminGet(srv.URL + "/admin")
 	if !strings.Contains(admin, "0 confirmed, 20 unconfirmed, 0 open") {
 		t.Fatal("opening a link changed the lineup")
 	}
@@ -171,11 +177,11 @@ func TestEndToEnd(t *testing.T) {
 		t.Error("replayed confirm did not say already done")
 	}
 
-	_, admin = get(srv.URL + "/admin")
+	_, admin = adminGet(srv.URL + "/admin")
 	for _, want := range []string{
 		"1 confirmed, 19 unconfirmed, 0 open", // 1st service
 		"0 confirmed, 18 unconfirmed, 2 open", // 2nd service: W10 vacant, L1 released
-		"Sent <strong>70</strong>",
+		"Sent <strong>71</strong>",            // and the sign-in link
 	} {
 		if !strings.Contains(admin, want) {
 			t.Errorf("admin page missing %q", want)
@@ -198,6 +204,57 @@ func TestEndToEnd(t *testing.T) {
 	if st, _ := w.RunOnce(ctx); st != (outbox.Stats{}) {
 		t.Errorf("extra deliveries: %+v", st)
 	}
+}
+
+var (
+	signInRE = regexp.MustCompile(`http://[^\s]+/signin/[A-Za-z0-9_-]{43}`)
+	secretRE = regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`)
+	csrfRE   = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+)
+
+// signIn signs an administrator in through the pages, as a browser
+// would, and returns a GET that uses his session.
+func signIn(t *testing.T, base string, w *outbox.Worker, rec *recorder, email string) func(string) (int, string) {
+	t.Helper()
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	do := func(resp *http.Response, err error) (int, string) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if code, body := do(c.PostForm(base+"/signin", url.Values{"email": {email}})); code != 200 || !strings.Contains(body, "Check your email") {
+		t.Fatalf("ask for a link: %d", code)
+	}
+	if st, err := w.RunOnce(context.Background()); err != nil || st.Sent != 1 {
+		t.Fatalf("send the link: %+v %v", st, err)
+	}
+	ms := rec.to(email)
+	link := signInRE.FindString(ms[len(ms)-1].Text)
+	if link == "" {
+		t.Fatalf("no sign-in link in:\n%s", ms[len(ms)-1].Text)
+	}
+	if code, body := do(c.Get(link)); code != 200 || !strings.Contains(body, "Sign in as") {
+		t.Fatalf("open the link: %d", code)
+	}
+	code, body := do(c.PostForm(link, url.Values{}))
+	m := secretRE.FindStringSubmatch(body)
+	if code != 200 || m == nil {
+		t.Fatalf("tap sign in: %d, no setup key", code)
+	}
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ReplaceAll(m[1], " ", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"code": {totp.Code(secret, time.Now())}, "csrf": {csrfRE.FindStringSubmatch(body)[1]}}
+	if code, body := do(c.PostForm(base+"/signin/enrol", form)); code != 200 || !strings.Contains(body, "Your recovery codes") {
+		t.Fatalf("set up the app: %d", code)
+	}
+	return func(u string) (int, string) { return do(c.Get(u)) }
 }
 
 func TestCLIErrors(t *testing.T) {
@@ -467,5 +524,42 @@ func TestCalendarCommand(t *testing.T) {
 	}
 	if code, _ := cli(t, "calendar", "-db", dbPath, "next"); code == 0 {
 		t.Error("a bad year was accepted")
+	}
+}
+
+// ACC-6, NFR-5: the break-glass reset of an administrator's app.
+func TestCLITOTPReset(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "lineup.db")
+	seedFile, _ := filepath.Abs("../../testdata/seed.json")
+	if code, out := cli(t, "seed", "-db", dbPath, "-file", seedFile); code != 0 {
+		t.Fatalf("seed: %s", out)
+	}
+	d, err := db.OpenMigrated(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec(`INSERT INTO totp (staff_id, secret, created_at, confirmed_at)
+		SELECT id, zeroblob(20), 'x', 'x' FROM staff WHERE name = 'Admin Avery'`); err != nil {
+		t.Fatal(err)
+	}
+	code, out := cli(t, "totp", "-db", dbPath, "reset", "ADMIN.AVERY@example.org")
+	if code != 0 || !strings.Contains(out, "Removed Admin Avery's authenticator app") {
+		t.Fatalf("reset: %d %s", code, out)
+	}
+	var n int
+	d.QueryRow(`SELECT count(*) FROM totp`).Scan(&n)
+	if n != 0 {
+		t.Error("app not removed")
+	}
+	if code, out := cli(t, "audit", "-db", dbPath); code != 0 || !strings.Contains(out, "totp-reset") {
+		t.Errorf("audit: %s", out)
+	}
+	if code, out := cli(t, "totp", "-db", dbPath, "reset", "nobody@example.org"); code != 1 || !strings.Contains(out, "nobody in Lineup") {
+		t.Errorf("unknown: %d %s", code, out)
+	}
+	if code, out := cli(t, "totp", "-db", dbPath); code != 1 || !strings.Contains(out, "want: reset EMAIL") {
+		t.Errorf("no args: %d %s", code, out)
 	}
 }

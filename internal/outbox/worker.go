@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 )
 
@@ -23,8 +24,12 @@ type Worker struct {
 	Senders  map[string]Sender // by channel
 	Now      func() time.Time  // defaults to time.Now
 	// Hold, when set and returning true, pauses delivery: nothing is
-	// claimed or sent, and queued items wait (NFR-9).
-	Hold        func(ctx context.Context) (bool, error)
+	// claimed or sent, and queued items wait (NFR-9), except items of
+	// the kinds in Unheld.
+	Hold func(ctx context.Context) (bool, error)
+	// Unheld lists kinds sent even while held, such as sign-in links:
+	// asked for in the moment, with no lineup news (NFR-9, ACC-4).
+	Unheld      []string
 	MaxAttempts int           // defaults to 5
 	Backoff     time.Duration // first retry delay, doubling; defaults to 1 minute
 	Log         *slog.Logger  // defaults to slog.Default()
@@ -97,7 +102,9 @@ func (w *Worker) RunOnce(ctx context.Context) (Stats, error) {
 		}
 		if held {
 			st.Held = true
-			return st, nil
+			if len(w.Unheld) == 0 {
+				return st, nil
+			}
 		}
 	}
 	for {
@@ -111,7 +118,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Stats, error) {
 // one handles the next due item. done is true when none is due.
 func (w *Worker) one(ctx context.Context, st *Stats) (done bool, err error) {
 	now := w.now().UTC()
-	it, msg, err := w.claim(ctx, now, st)
+	it, msg, err := w.claim(ctx, now, st, st.Held)
 	if err != nil || it == nil {
 		return it == nil && err == nil, err
 	}
@@ -161,15 +168,21 @@ func (w *Worker) one(ctx context.Context, st *Stats) (done bool, err error) {
 // claim picks the next due item, renders it and marks it sending, all in
 // one transaction. It returns a nil item when nothing is due, and a nil
 // message when the item was skipped or couldn't be rendered.
-func (w *Worker) claim(ctx context.Context, now time.Time, st *Stats) (*Item, *Message, error) {
+func (w *Worker) claim(ctx context.Context, now time.Time, st *Stats, held bool) (*Item, *Message, error) {
 	tx, err := w.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer tx.Rollback()
 
-	it, err := scanItem(tx.QueryRowContext(ctx, itemCols+`
-		WHERE status = 'queued' AND next_attempt_at <= ? ORDER BY id LIMIT 1`, now.Format(stamp)))
+	where, args := ` WHERE status = 'queued' AND next_attempt_at <= ?`, []any{now.Format(stamp)}
+	if held {
+		where += ` AND kind IN (?` + strings.Repeat(`, ?`, len(w.Unheld)-1) + `)`
+		for _, k := range w.Unheld {
+			args = append(args, k)
+		}
+	}
+	it, err := scanItem(tx.QueryRowContext(ctx, itemCols+where+` ORDER BY id LIMIT 1`, args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil
 	}

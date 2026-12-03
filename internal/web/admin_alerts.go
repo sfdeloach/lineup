@@ -54,13 +54,13 @@ func (s *Server) alertsPage(w http.ResponseWriter, r *http.Request, status int, 
 		s.serverError(w, r, err)
 		return
 	}
-	s.renderAdmin(w, status, "alerts", d)
+	s.renderAdmin(w, r, status, "alerts", d)
 }
 
 func (s *Server) alertAck(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
-		s.notFound(w, "alert")
+		s.notFound(w, r, "alert")
 		return
 	}
 	if _, err := parseForm(w, r); err != nil {

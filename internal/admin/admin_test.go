@@ -11,6 +11,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/admin"
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/auth"
 	"github.com/sfdeloach/lineup/internal/check"
 	"github.com/sfdeloach/lineup/internal/dayof"
 	"github.com/sfdeloach/lineup/internal/dbtest"
@@ -292,6 +293,37 @@ func TestAuditHoldsNoContacts(t *testing.T) {
 			if strings.Contains(all, bad) {
 				t.Errorf("entry holds %q: %+v", bad, e)
 			}
+		}
+	}
+}
+
+// ACC-9: deactivating someone, or revoking a role, signs him out
+// everywhere; reactivating doesn't sign him back in.
+func TestRemovalEndsSessions(t *testing.T) {
+	d := dbtest.Seeded(t)
+	baker := person.OfficerRef(byName(t, d, "Deacon Baker").ID)
+	ford, _ := staff.ByName(ctx, d, "Assistant Ford")
+	reyes, _ := staff.ByName(ctx, d, "Assistant Reyes")
+	start := func(p person.Ref) string {
+		raw, _, err := auth.Start(ctx, d, p, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	b, f, r := start(baker), start(person.StaffRef(ford.ID)), start(person.StaffRef(reyes.ID))
+	if _, err := admin.DeactivateOfficer(ctx, d, ui, baker.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.SetStaffActive(ctx, d, ui, ford.ID, false, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.Revoke(ctx, d, ui, person.StaffRef(reyes.ID), access.Viewer, now); err != nil {
+		t.Fatal(err)
+	}
+	for name, raw := range map[string]string{"deactivated officer": b, "deactivated staff": f, "revoked viewer": r} {
+		if _, err := auth.Lookup(ctx, d, raw, now); !errors.Is(err, auth.ErrInvalid) {
+			t.Errorf("%s still signed in: %v", name, err)
 		}
 	}
 }

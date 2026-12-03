@@ -70,7 +70,7 @@ func (s *Server) officerList(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Officers = append(d.Officers, o)
 	}
-	s.renderAdmin(w, http.StatusOK, "officers", &d)
+	s.renderAdmin(w, r, http.StatusOK, "officers", &d)
 }
 
 // OfficeName is how an office reads on screen.
@@ -113,7 +113,7 @@ func fromForm(f *Form) officer.Officer {
 func (s *Server) officerNew(w http.ResponseWriter, r *http.Request) {
 	d := officerData{Page: s.page(r, "Add an officer", "officers"), New: true}
 	d.Form = newForm(officerFields...)
-	s.renderAdmin(w, http.StatusOK, "officer", &d)
+	s.renderAdmin(w, r, http.StatusOK, "officer", &d)
 }
 
 func (s *Server) officerCreate(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +126,7 @@ func (s *Server) officerCreate(w http.ResponseWriter, r *http.Request) {
 	if f.Refuse(err) {
 		d := officerData{Page: s.page(r, "Add an officer", "officers"), New: true}
 		d.Form = f
-		s.renderAdmin(w, http.StatusUnprocessableEntity, "officer", &d)
+		s.renderAdmin(w, r, http.StatusUnprocessableEntity, "officer", &d)
 		return
 	}
 	if err != nil {
@@ -140,12 +140,12 @@ func (s *Server) officerCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadOfficer(w http.ResponseWriter, r *http.Request) (officer.Officer, bool) {
 	id, ok := pathID(r, "id")
 	if !ok {
-		s.notFound(w, "officer")
+		s.notFound(w, r, "officer")
 		return officer.Officer{}, false
 	}
 	o, err := officer.Get(r.Context(), s.DB, id)
 	if errors.Is(err, officer.ErrNotFound) {
-		s.notFound(w, "officer")
+		s.notFound(w, r, "officer")
 		return o, false
 	}
 	if err != nil {
@@ -177,7 +177,7 @@ func (s *Server) officerPage(w http.ResponseWriter, r *http.Request, status int,
 			}
 		}
 	}
-	s.renderAdmin(w, status, "officer", &d)
+	s.renderAdmin(w, r, status, "officer", &d)
 }
 
 func (s *Server) officerEdit(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +250,7 @@ func (s *Server) deactivatePage(w http.ResponseWriter, r *http.Request, status i
 	}
 	d := deactivateData{Page: s.page(r, "Deactivate "+o.Name, "officers"), D: dz}
 	d.Problem = problem
-	s.renderAdmin(w, status, "deactivate", &d)
+	s.renderAdmin(w, r, status, "deactivate", &d)
 }
 
 func (s *Server) officerDeactivate(w http.ResponseWriter, r *http.Request) {
@@ -347,7 +347,7 @@ func (s *Server) staffList(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Staff = append(d.Staff, staffRow{x, roles})
 	}
-	s.renderAdmin(w, http.StatusOK, "staff-list", &d)
+	s.renderAdmin(w, r, http.StatusOK, "staff-list", &d)
 }
 
 type staffData struct {
@@ -360,7 +360,7 @@ type staffData struct {
 func (s *Server) staffNew(w http.ResponseWriter, r *http.Request) {
 	d := staffData{Page: s.page(r, "Add a staff member", "staff"), New: true}
 	d.Form = newForm(staffFields...)
-	s.renderAdmin(w, http.StatusOK, "staff", &d)
+	s.renderAdmin(w, r, http.StatusOK, "staff", &d)
 }
 
 func (s *Server) staffCreate(w http.ResponseWriter, r *http.Request) {
@@ -373,7 +373,7 @@ func (s *Server) staffCreate(w http.ResponseWriter, r *http.Request) {
 	if f.Refuse(err) {
 		d := staffData{Page: s.page(r, "Add a staff member", "staff"), New: true}
 		d.Form = f
-		s.renderAdmin(w, http.StatusUnprocessableEntity, "staff", &d)
+		s.renderAdmin(w, r, http.StatusUnprocessableEntity, "staff", &d)
 		return
 	}
 	if err != nil {
@@ -386,12 +386,12 @@ func (s *Server) staffCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadStaff(w http.ResponseWriter, r *http.Request) (staff.Staff, bool) {
 	id, ok := pathID(r, "id")
 	if !ok {
-		s.notFound(w, "staff member")
+		s.notFound(w, r, "staff member")
 		return staff.Staff{}, false
 	}
 	x, err := staff.Get(r.Context(), s.DB, id)
 	if errors.Is(err, staff.ErrNotFound) {
-		s.notFound(w, "staff member")
+		s.notFound(w, r, "staff member")
 		return x, false
 	}
 	if err != nil {
@@ -410,7 +410,7 @@ func (s *Server) staffPage(w http.ResponseWriter, r *http.Request, status int, x
 		return
 	}
 	d.Roles = roles
-	s.renderAdmin(w, status, "staff", &d)
+	s.renderAdmin(w, r, status, "staff", &d)
 }
 
 func staffForm(x staff.Staff) *Form {

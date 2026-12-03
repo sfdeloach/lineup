@@ -78,7 +78,7 @@ func (s *Server) rosterForm(r *http.Request, team string) (*Form, []roster.Slot,
 func (s *Server) rosterPage(w http.ResponseWriter, r *http.Request, status int, team string, f *Form) {
 	ctx := r.Context()
 	if team != "A" && team != "B" {
-		s.notFound(w, "base roster")
+		s.notFound(w, r, "base roster")
 		return
 	}
 	d := &rosterData{Page: s.page(r, "Team "+team+" base roster", "rosters"), Team: team, Tabs: rosterTabs(team)}
@@ -157,7 +157,7 @@ func (s *Server) rosterPage(w http.ResponseWriter, r *http.Request, status int, 
 		s.serverError(w, r, err)
 		return
 	}
-	s.renderAdmin(w, status, "rosters", d)
+	s.renderAdmin(w, r, status, "rosters", d)
 }
 
 func short(no int) string {
@@ -191,7 +191,7 @@ func (s *Server) rosterShow(w http.ResponseWriter, r *http.Request) {
 func (s *Server) rosterSave(w http.ResponseWriter, r *http.Request) {
 	team := r.PathValue("team")
 	if team != "A" && team != "B" {
-		s.notFound(w, "base roster")
+		s.notFound(w, r, "base roster")
 		return
 	}
 	f, slots, err := s.rosterForm(r, team)
@@ -303,7 +303,7 @@ func (s *Server) homesPage(w http.ResponseWriter, r *http.Request, status int, f
 		s.serverError(w, r, err)
 		return
 	}
-	s.renderAdmin(w, status, "homes", d)
+	s.renderAdmin(w, r, status, "homes", d)
 }
 
 func (s *Server) homesShow(w http.ResponseWriter, r *http.Request) {

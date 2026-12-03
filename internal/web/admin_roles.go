@@ -8,6 +8,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/admin"
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/auth"
 	"github.com/sfdeloach/lineup/internal/dayof"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/officer"
@@ -90,7 +91,7 @@ func (s *Server) rolesPage(w http.ResponseWriter, r *http.Request, status int, f
 			d.CanAdmin = append(d.CanAdmin, Option{ref, o.Name + " (" + officeName(o.Office) + ")"})
 		}
 	}
-	s.renderAdmin(w, status, "roles", &d)
+	s.renderAdmin(w, r, status, "roles", &d)
 }
 
 func (s *Server) roles(w http.ResponseWriter, r *http.Request) {
@@ -267,7 +268,7 @@ func (s *Server) leadsPage(w http.ResponseWriter, r *http.Request, status int, p
 		}
 		d.Services = append(d.Services, sl)
 	}
-	s.renderAdmin(w, status, "leads", &d)
+	s.renderAdmin(w, r, status, "leads", &d)
 }
 
 func (s *Server) leads(w http.ResponseWriter, r *http.Request) { s.leadsPage(w, r, http.StatusOK, "") }
@@ -292,7 +293,7 @@ func (s *Server) leadError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, officer.ErrNotFound):
 		s.leadsPage(w, r, http.StatusUnprocessableEntity, "That officer wasn't found.")
 	case errors.Is(err, lineup.ErrNotFound):
-		s.notFound(w, "service")
+		s.notFound(w, r, "service")
 	default:
 		s.serverError(w, r, err)
 	}
@@ -318,7 +319,7 @@ func (s *Server) leadDefault(w http.ResponseWriter, r *http.Request) {
 func (s *Server) leadService(w http.ResponseWriter, r *http.Request) {
 	sid, ok := pathID(r, "service")
 	if !ok {
-		s.notFound(w, "service")
+		s.notFound(w, r, "service")
 		return
 	}
 	id, ok := leadOfficer(w, r)
@@ -377,5 +378,64 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
 	if set, err := settings.Load(r.Context(), s.DB); err == nil {
 		d.Months = set.AuditMonths
 	}
-	s.renderAdmin(w, http.StatusOK, "audit", &d)
+	s.renderAdmin(w, r, http.StatusOK, "audit", &d)
+}
+
+// totpResetData is the confirmation page for resetting someone's
+// authenticator app (ACC-6).
+type totpResetData struct {
+	Page
+	Who      person.Person
+	Enrolled bool
+	Self     bool
+}
+
+// totpPerson reads the {person} path value: an administrator.
+func (s *Server) totpPerson(w http.ResponseWriter, r *http.Request) (person.Person, bool) {
+	ref, err := person.ParseRef(r.PathValue("person"))
+	if err != nil {
+		s.notFound(w, r, "person")
+		return person.Person{}, false
+	}
+	p, err := person.Lookup(r.Context(), s.DB, ref)
+	if errors.Is(err, person.ErrNotFound) {
+		s.notFound(w, r, "person")
+		return person.Person{}, false
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return person.Person{}, false
+	}
+	return p, true
+}
+
+func (s *Server) totpResetPage(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.totpPerson(w, r)
+	if !ok {
+		return
+	}
+	enrolled, err := auth.Enrolled(r.Context(), s.DB, p.Ref)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.renderAdmin(w, r, http.StatusOK, "totp-reset", &totpResetData{Page: s.page(r, "Reset authenticator app", "roles"),
+		Who: p, Enrolled: enrolled, Self: user(r).Person.Ref == p.Ref})
+}
+
+func (s *Server) totpReset(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.totpPerson(w, r)
+	if !ok {
+		return
+	}
+	if _, err := admin.ResetTOTP(r.Context(), s.DB, actor(r), p.Ref, s.now()); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if user(r).Person.Ref == p.Ref { // he reset his own: he is signed out
+		s.clearSessionCookie(w)
+		redirect(w, r, "/signin", "signed-out")
+		return
+	}
+	redirect(w, r, "/admin/roles", "totp-reset")
 }

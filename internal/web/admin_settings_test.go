@@ -54,7 +54,7 @@ func TestSettingsScreen(t *testing.T) {
 	if s.Calendar.Morning[1] != "11:15" || s.DigestAt.String() != "06:30" {
 		t.Errorf("settings = %+v", s)
 	}
-	if es, _ := audit.List(ctx, f.d, 5); len(es) != 2 || es[0].Actor != "admin-ui" {
+	if es, _ := audit.List(ctx, f.d, 5); len(es) != 2 || es[0].Actor != f.adminRef(t) {
 		t.Errorf("audit = %+v", es)
 	}
 }

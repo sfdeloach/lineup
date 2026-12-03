@@ -20,6 +20,7 @@ const (
 	SetDayOfLead   Action = "set-day-of-lead" // DAY-1
 	SeeContacts    Action = "see-contacts"    // ACC-7: phone numbers and emails
 	ServeCommunion Action = "serve"           // OFF-2, OFF-9: be assigned, claim, stand by
+	SignIn         Action = "sign-in"         // ACC-4: never the packet mailbox (NFR-13)
 )
 
 // policy lists the roles allowed each action. It names roles only,
@@ -32,6 +33,7 @@ var policy = map[Action][]Role{
 	SetDayOfLead:   {Admin},
 	SeeContacts:    {Admin},
 	ServeCommunion: {Officer},
+	SignIn:         {Admin, Viewer, Officer},
 }
 
 // Allowed reports whether any of roles may take an action.
@@ -56,9 +58,9 @@ func Can(ctx context.Context, q person.Querier, p person.Ref, a Action) (bool, e
 // SeesService reports whether a person may see one service's lineup
 // (ACC-2, EVE-12): anyone who may view lineups, except that a deacon
 // sees an evening service only while he holds a position in it, placed
-// there by the administrator. Stage 7's signed-in pages use it; until
-// then a deacon's view of an evening service is his own emails and link
-// pages.
+// there by the administrator. My page lists only positions he holds,
+// which this allows; the lineup pages for officers (later in Stage 7)
+// use it.
 func SeesService(ctx context.Context, q person.Querier, p person.Ref, serviceID int64) (bool, error) {
 	roles, err := Roles(ctx, q, p)
 	if err != nil || !Allowed(roles, ViewLineup) {

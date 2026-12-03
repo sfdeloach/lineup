@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+<div class="banner warn" role="status"><p><strong>Print this page or write these codes down now.</strong> You won't see them again.</p></div>
+<p>If you lose your phone, each code signs you in once in place of a code from your app. Keep them somewhere safe, away from your phone. A new set replaces these.</p>
+<ol class="codes">
+  {{range .Codes}}<li><code>{{.}}</code></li>
+  {{end}}
+</ol>
+<p class="noprint">To print, use your browser's Print command.</p>
+<p class="noprint"><a class="button-link" href="{{.Next}}">I've saved them: continue</a></p>
+{{end}}

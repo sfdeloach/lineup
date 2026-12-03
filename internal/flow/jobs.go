@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/auth"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
@@ -207,6 +208,9 @@ func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 			return err
 		}
 		if err := packetWeekly(ctx, d, now); err != nil {
+			return err
+		}
+		if err := auth.Prune(ctx, d, now); err != nil { // ACC-9
 			return err
 		}
 		_, err = unavail.Prune(ctx, d, now.In(lineup.Zone).Format(lineup.DateLayout))

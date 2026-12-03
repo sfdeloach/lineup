@@ -121,7 +121,7 @@ table.roster td:has(select)::before { content: none; }
 @media print {
   html { font-size: 12pt; }
   body { color: #000; background: #fff; }
-  .skip, header.site, nav.admin, .noprint, .local, .banner, .error-summary { display: none !important; }
+  .skip, header.site, nav.admin, .noprint, .banner, .error-summary { display: none !important; }
   main { max-width: none; margin: 0; padding: 0; }
   a { color: #000; text-decoration: none; }
   .meta { color: #000; }
@@ -135,3 +135,15 @@ table.roster td:has(select)::before { content: none; }
   table.stack td::before { content: none; }
   table.stack caption { display: table-caption; color: #000; }
 }
+
+/* Sign-in and a person's own page (stage7-01). */
+.signed-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin-top: 0.5rem; }
+.signed-in a { display: inline-block; min-height: 2.75rem; padding: 0.55rem 0.25rem; }
+.signed-in form { margin: 0; }
+.secret code, ol.codes code { font-family: "Courier New", Courier, monospace; font-size: 1.25rem; letter-spacing: 0.05em; }
+.secret { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+ol.codes { columns: 2; column-gap: 2rem; padding-left: 2rem; }
+ol.codes li { margin: 0.35rem 0; }
+ol.steps > li { margin-bottom: 1rem; }
+@media (max-width: 24rem) { ol.codes { columns: 1; } }
+@media print { .signed-in { display: none !important; } ol.codes code { font-size: 14pt; } }

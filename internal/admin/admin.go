@@ -3,8 +3,8 @@
 // transaction with its audit entry (ACC-8), so a change is logged if and
 // only if it is made. The admin screens call it; so can the command line.
 //
-// Who acts is an Actor. Until sign-in (Stage 7) the screens pass UI;
-// Stage 7 passes the signed-in person instead, and nothing here changes.
+// Who acts is an Actor: the signed-in administrator on the screens
+// (staff:N or officer:N), or cli on the command line.
 package admin
 
 import (
@@ -16,6 +16,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/auth"
 	"github.com/sfdeloach/lineup/internal/check"
 	"github.com/sfdeloach/lineup/internal/dayof"
 	"github.com/sfdeloach/lineup/internal/flow"
@@ -26,7 +27,8 @@ import (
 )
 
 // UI is the actor recorded for changes made from the admin screens
-// before there is sign-in: they are reachable only from this machine.
+// before sign-in existed (Stage 6), when they were reachable only from
+// the server itself. Older audit entries and lineup history carry it.
 const UI = "admin-ui"
 
 // Actor is who makes a change, and for whom when not himself.
@@ -174,6 +176,9 @@ func DeactivateOfficer(ctx context.Context, d *sql.DB, a Actor, id int64, now ti
 		if dz, err = flow.DeactivateOfficer(ctx, tx, id, a.By, now); err != nil {
 			return err
 		}
+		if _, err := auth.EndAll(ctx, tx, person.OfficerRef(id)); err != nil { // ACC-9
+			return err
+		}
 		detail := fmt.Sprintf("active: yes → no; %d %s opened, %d standby %s left, %d %s revoked",
 			len(dz.Released), plural(len(dz.Released), "position", "positions"),
 			len(dz.Standby), plural(len(dz.Standby), "list", "lists"),
@@ -247,6 +252,11 @@ func SetStaffActive(ctx context.Context, d *sql.DB, a Actor, id int64, active bo
 		if err := access.SetActive(ctx, tx, person.StaffRef(id), active); err != nil {
 			return err
 		}
+		if !active {
+			if _, err := auth.EndAll(ctx, tx, person.StaffRef(id)); err != nil { // ACC-9
+				return err
+			}
+		}
 		action, detail := "deactivate", "active: yes → no"
 		if active {
 			action, detail = "reactivate", "active: no → yes"
@@ -275,7 +285,8 @@ func Grant(ctx context.Context, d *sql.DB, a Actor, p person.Ref, role access.Ro
 }
 
 // Revoke takes a role away. The last active administrator is refused
-// with access.ErrLastAdmin (ACC-3).
+// with access.ErrLastAdmin (ACC-3). The person is signed out everywhere,
+// so a revoked administrator's open pages stop working at once (ACC-9).
 func Revoke(ctx context.Context, d *sql.DB, a Actor, p person.Ref, role access.Role, now time.Time) error {
 	return inTx(ctx, d, func(tx *sql.Tx) error {
 		who, err := person.Lookup(ctx, tx, p)
@@ -283,6 +294,9 @@ func Revoke(ctx context.Context, d *sql.DB, a Actor, p person.Ref, role access.R
 			return err
 		}
 		if err := access.Revoke(ctx, tx, p, role); err != nil {
+			return err
+		}
+		if _, err := auth.EndAll(ctx, tx, p); err != nil {
 			return err
 		}
 		return a.record(ctx, tx, audit.Role, p.ID, who.Name, "revoke "+string(role), p.String(), now)
@@ -380,4 +394,22 @@ func nameOf(ctx context.Context, tx *sql.Tx, officerID int64) string {
 		return fmt.Sprintf("officer %d", officerID)
 	}
 	return o.Name
+}
+
+// ResetTOTP removes a person's authenticator app and recovery codes and
+// signs him out everywhere (ACC-6), for a lost phone. Another
+// administrator does it from the Roles screen; for the last
+// administrator, it is done on the server (lineup totp reset, NFR-5).
+// It reports whether he had an app to remove; the audit log records it.
+func ResetTOTP(ctx context.Context, d *sql.DB, a Actor, p person.Ref, now time.Time) (bool, error) {
+	var had bool
+	err := inTx(ctx, d, func(tx *sql.Tx) error {
+		if _, err := person.Lookup(ctx, tx, p); err != nil {
+			return err
+		}
+		var err error
+		had, err = auth.Reset(ctx, tx, a.By, p, now)
+		return err
+	})
+	return had, err
 }

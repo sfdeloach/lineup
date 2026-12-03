@@ -6,6 +6,7 @@ package person
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strconv"
@@ -98,4 +99,25 @@ func Lookup(ctx context.Context, q Querier, r Ref) (Person, error) {
 		return Person{Ref: r, Name: s.Name, Email: s.Email, Active: s.Active}, nil
 	}
 	return Person{}, fmt.Errorf("%w: %q", ErrBadRef, r.String())
+}
+
+// ByEmail returns the officer or staff member with this email address,
+// matched without regard to case. An address belongs to one person
+// across both (migration 0006). It returns ErrNotFound for anyone else.
+func ByEmail(ctx context.Context, q Querier, email string) (Person, error) {
+	email = strings.TrimSpace(email)
+	var kind string
+	var id int64
+	err := q.QueryRowContext(ctx, `
+		SELECT 'officer', id FROM officers WHERE email = ? COLLATE NOCASE
+		UNION ALL
+		SELECT 'staff', id FROM staff WHERE email = ? COLLATE NOCASE
+		LIMIT 1`, email, email).Scan(&kind, &id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Person{}, ErrNotFound
+	}
+	if err != nil {
+		return Person{}, err
+	}
+	return Lookup(ctx, q, Ref{kind, id})
 }

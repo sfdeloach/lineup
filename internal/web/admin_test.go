@@ -16,6 +16,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/auth"
 	"github.com/sfdeloach/lineup/internal/dayof"
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/lineup"
@@ -23,10 +24,12 @@ import (
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/staff"
 	"github.com/sfdeloach/lineup/internal/token"
+	"github.com/sfdeloach/lineup/internal/totp"
 )
 
-// get fetches an admin page as this machine's browser would, checking
-// it meets the accessibility baseline (NFR-2) when it is HTML.
+// get fetches an admin page as the signed-in administrator's browser
+// would, checking it meets the accessibility baseline (NFR-2) when it
+// is HTML.
 func (f fx) get(t *testing.T, path string) (int, string) {
 	t.Helper()
 	code, h, body := f.do(t, "GET", path, "127.0.0.1:50000")
@@ -36,12 +39,20 @@ func (f fx) get(t *testing.T, path string) (int, string) {
 	return code, body
 }
 
-// post submits an admin form from the same origin, as the browser does.
+// post submits an admin form from the same origin, as the signed-in
+// administrator's browser does, with the session's form token.
 func (f fx) post(t *testing.T, path string, form url.Values, hdr ...string) (int, http.Header, string) {
 	t.Helper()
+	if f.cookie != "" && form.Get("csrf") == "" {
+		form = cloneValues(form)
+		form.Set("csrf", auth.CSRF(f.cookie))
+	}
 	r := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
 	r.RemoteAddr = "127.0.0.1:50000"
 	r.Host = "127.0.0.1:8080"
+	if f.cookie != "" {
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: f.cookie})
+	}
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	for i := 0; i+1 < len(hdr); i += 2 {
@@ -54,6 +65,14 @@ func (f fx) post(t *testing.T, path string, form url.Values, hdr ...string) (int
 		checkA11y(t, "POST "+path, body)
 	}
 	return w.Code, w.Header(), body
+}
+
+func cloneValues(v url.Values) url.Values {
+	out := url.Values{}
+	for k, vs := range v {
+		out[k] = append([]string(nil), vs...)
+	}
+	return out
 }
 
 func (f fx) officer(t *testing.T, name string) officer.Officer {
@@ -133,8 +152,8 @@ func checkA11y(t *testing.T, page, body string) {
 	}
 }
 
-// Stage 7 puts its CSRF token in the "csrf" template, so every admin
-// form must include it.
+// Every form on an admin, sign-in or signed-in page carries the
+// session's form token through the "csrf" template (CSRF).
 func TestEveryAdminFormHasCSRFSlot(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(dbtest.RepoRoot(t), "internal", "web", "templates", "*.html"))
 	for _, file := range files {
@@ -143,8 +162,9 @@ func TestEveryAdminFormHasCSRFSlot(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(b)
-		if !strings.Contains(s, "/admin") {
-			continue // officer pages: their links carry their own token
+		switch filepath.Base(file) {
+		case "action.html", "filled.html", "message.html", "guide.html", "layout.html":
+			continue // pages behind emailed links: each link carries its own token
 		}
 		forms, slots := strings.Count(s, "<form"), strings.Count(s, `{{template "csrf"`)
 		if forms != slots {
@@ -153,28 +173,16 @@ func TestEveryAdminFormHasCSRFSlot(t *testing.T) {
 	}
 }
 
-// ACC-1 (until Stage 7): admin screens answer only to this machine, by
-// its own name, and refuse a POST from another site in the same browser.
+// ACC-1, ACC-6: admin screens need a signed-in administrator past the
+// app step, and refuse a POST from another site in the same browser or
+// without the session's form token. Other machines are fine now.
 func TestAdminGuards(t *testing.T) {
 	f := newFx(t)
-	if code, _, _ := f.do(t, "GET", "/admin/officers", "192.0.2.10:50000"); code != http.StatusForbidden {
-		t.Errorf("from another machine: %d", code)
-	}
-	r := httptest.NewRequest("GET", "/admin/officers", nil)
-	r.RemoteAddr, r.Host = "127.0.0.1:50000", "rebound.example.org:8080" // DNS rebinding
-	w := httptest.NewRecorder()
-	f.h.ServeHTTP(w, r)
-	if w.Code != http.StatusForbidden {
-		t.Errorf("another name for this machine: %d", w.Code)
-	}
-	for _, host := range []string{"localhost:8080", "[::1]:8080", "127.0.0.1"} {
-		r := httptest.NewRequest("GET", "/admin/officers", nil)
-		r.RemoteAddr, r.Host = "127.0.0.1:50000", host
-		w := httptest.NewRecorder()
-		f.h.ServeHTTP(w, r)
-		if w.Code != http.StatusOK {
-			t.Errorf("Host %s: %d", host, w.Code)
-		}
+	anon := fx{d: f.d, h: f.h}
+	code, h, _ := anon.do(t, "GET", "/admin/officers?x=1", "192.0.2.10:50000")
+	wantRedirect(t, code, h, "/signin?next=%2Fadmin%2Fofficers%3Fx%3D1")
+	if code, _, _ := f.do(t, "GET", "/admin/officers", "192.0.2.10:50000"); code != http.StatusOK {
+		t.Errorf("signed in, from another machine: %d", code)
 	}
 
 	form := url.Values{"name": {"Elder Rook"}, "office": {"RE"}, "email": {"elder.rook@example.org"}}
@@ -184,10 +192,21 @@ func TestAdminGuards(t *testing.T) {
 	if code, _, _ := f.post(t, "/admin/officers", form, "Sec-Fetch-Site", "", "Origin", "https://evil.example.org"); code != http.StatusForbidden {
 		t.Errorf("cross-origin POST: %d", code)
 	}
+	// An old browser sends neither header: the form token still stops it.
+	for _, tok := range []string{"wrong", auth.CSRF(adminSession(t, f.d, now))} {
+		bad := cloneValues(form)
+		bad.Set("csrf", tok)
+		if code, _, body := f.post(t, "/admin/officers", bad, "Sec-Fetch-Site", ""); code != http.StatusForbidden || !strings.Contains(body, "out of date") {
+			t.Errorf("POST with token %q: %d", tok, code)
+		}
+	}
+	if code, h, _ := anon.post(t, "/admin/officers", form); code != http.StatusSeeOther || h.Get("Location") != "/signin" {
+		t.Errorf("POST not signed in: %d %q", code, h.Get("Location"))
+	}
 	if _, err := officer.ByName(context.Background(), f.d, "Elder Rook"); err == nil {
 		t.Fatal("a refused POST made the change")
 	}
-	code, h, _ := f.post(t, "/admin/officers", form)
+	code, h, _ = f.post(t, "/admin/officers", form)
 	wantRedirect(t, code, h, "/admin/officers?done=officer-added")
 }
 
@@ -252,7 +271,7 @@ func TestOfficerScreens(t *testing.T) {
 	}
 
 	es, _ := audit.List(context.Background(), f.d, 10)
-	if len(es) != 2 || es[0].Actor != "admin-ui" || es[0].Subject != "Elder Quill" || es[1].Action != "create" {
+	if len(es) != 2 || es[0].Actor != f.adminRef(t) || es[0].Subject != "Elder Quill" || es[1].Action != "create" {
 		t.Errorf("audit %+v", es)
 	}
 	if code, _ := f.get(t, "/admin/officers/9999"); code != http.StatusNotFound {
@@ -341,6 +360,11 @@ func TestDeactivateScreens(t *testing.T) {
 	avery, _ := staff.ByName(ctx, f.d, "Admin Avery")
 	code, h, _ = f.post(t, "/admin/staff/"+itoa(avery.ID)+"/deactivate", nil)
 	wantRedirect(t, code, h, "/admin/staff/"+itoa(avery.ID)+"?done=staff-deactivated")
+	// Avery deactivated himself, so he is signed out (ACC-9).
+	if code, _, _ := f.do(t, "GET", "/admin", ""); code != http.StatusSeeOther {
+		t.Errorf("deactivated administrator still signed in: %d", code)
+	}
+	f.cookie = sessionFor(t, f.d, "officer", "Elder Able", now, true)
 	code, _, body = f.post(t, path+"/deactivate", nil)
 	if code != http.StatusConflict || !strings.Contains(body, "Elder Able is the last active administrator") {
 		t.Errorf("last admin: %d", code)
@@ -522,5 +546,60 @@ func TestOfficerPagesShowNoContacts(t *testing.T) {
 	_, _, guide := f.do(t, "GET", "/guide/L1", "")
 	if strings.Contains(guide, "@") || strings.Contains(guide, "555") {
 		t.Error("guide shows contact details")
+	}
+}
+
+// ACC-6: an administrator resets a fellow administrator's app from the
+// Roles screen, after a confirmation page; he is signed out everywhere.
+func TestTOTPResetScreen(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	able := person.OfficerRef(f.officer(t, "Elder Able").ID)
+	if err := access.Grant(ctx, f.d, able, access.Admin, "cli"); err != nil {
+		t.Fatal(err)
+	}
+	secret, err := auth.StartEnrol(ctx, f.d, able, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, _ := f.d.Begin()
+	if _, ok, err := auth.ConfirmEnrol(ctx, tx, able, totp.Code(secret, now), now); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	tx.Commit()
+	ableSession := sessionFor(t, f.d, "officer", "Elder Able", now, true)
+
+	_, body := f.get(t, "/admin/roles")
+	contains(t, body, `href="/admin/roles/totp/`+able.String()+`"`)
+	code, body := f.get(t, "/admin/roles/totp/"+able.String())
+	if code != http.StatusOK {
+		t.Fatalf("confirm page: %d", code)
+	}
+	contains(t, body, "Reset Elder Able's authenticator app?", "the authenticator app and the recovery codes",
+		"sign Elder Able out on every device")
+	if ok, _ := auth.Enrolled(ctx, f.d, able); !ok {
+		t.Fatal("opening the page reset it")
+	}
+	code, h, _ := f.post(t, "/admin/roles/totp/"+able.String(), url.Values{})
+	wantRedirect(t, code, h, "/admin/roles?done=totp-reset")
+	if ok, _ := auth.Enrolled(ctx, f.d, able); ok {
+		t.Error("still enrolled")
+	}
+	if _, err := auth.Lookup(ctx, f.d, ableSession, now); err == nil {
+		t.Error("still signed in")
+	}
+	if es, _ := audit.List(ctx, f.d, 1); len(es) != 1 || es[0].Action != auth.ActReset || es[0].Actor != f.adminRef(t) ||
+		es[0].Subject != "Elder Able" {
+		t.Errorf("audit %+v", es)
+	}
+	if code, _ := f.get(t, "/admin/roles/totp/officer:99999"); code != http.StatusNotFound {
+		t.Errorf("unknown person: %d", code)
+	}
+
+	// Resetting his own signs him out here too.
+	code, h, _ = f.post(t, "/admin/roles/totp/"+f.adminRef(t), url.Values{})
+	wantRedirect(t, code, h, "/signin?done=signed-out")
+	if code, _, _ := f.do(t, "GET", "/admin", ""); code != http.StatusSeeOther {
+		t.Errorf("still signed in after resetting his own: %d", code)
 	}
 }

@@ -1,0 +1,30 @@
+{{define "content"}}
+<h1>Set up your authenticator app</h1>
+{{template "status" .}}
+<p>As an administrator you sign in with your email link <strong>and</strong> a code from an authenticator app on your phone. You set this up once.</p>
+{{if not .Secret}}
+<form method="post" action="/signin/enrol/start" novalidate>
+  {{template "csrf" .}}
+  {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+  <button type="submit" class="button confirm">Set up my app</button>
+</form>
+{{else}}
+<ol class="steps">
+  <li><p>Install an authenticator app on your phone if you don't have one, such as Google Authenticator or Microsoft Authenticator.</p></li>
+  <li><p>Add Lineup to the app:</p>
+    <ul>
+      <li>On your phone: <a href="{{.URI}}">add Lineup to my authenticator app</a>.</li>
+      <li>On a computer: in the app, choose to enter a setup key, name it Lineup, and type this key (the spaces don't matter):
+        <p class="secret"><code>{{.Secret}}</code></p></li>
+    </ul></li>
+  <li><p>Type the 6-digit code the app now shows for Lineup:</p>
+    <form method="post" action="/signin/enrol" novalidate>
+      {{template "csrf" .}}
+      {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+      {{template "input" (field .Form "code" "Code from the app" "text" | required | auto "one-time-code" | mode "numeric" | hint "6 digits. It changes every 30 seconds.")}}
+      <button type="submit" class="button confirm">Finish setting up</button>
+    </form></li>
+</ol>
+<p class="note">Keep this key private: anyone with it can make your codes.</p>
+{{end}}
+{{end}}
