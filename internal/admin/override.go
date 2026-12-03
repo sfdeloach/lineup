@@ -54,6 +54,25 @@ func RemoveOfficer(ctx context.Context, d *sql.DB, a Actor, assignmentID, replac
 	return ov, err
 }
 
+// LeadMove is a change from the day-of view (flow.LeadMove, DAY-3), by
+// the day-of lead or an administrator. Before the service day, removing
+// or replacing a man returns *OverrideNeedsConfirm unless confirm is set,
+// worked out and rolled back, as RemoveOfficer does; on the day it is
+// made at once.
+func LeadMove(ctx context.Context, d *sql.DB, a Actor, assignmentID, officerID int64, confirm bool, now time.Time) (flow.Override, error) {
+	var ov flow.Override
+	err := inTx(ctx, d, func(tx *sql.Tx) (err error) {
+		if ov, err = flow.LeadMove(ctx, tx, assignmentID, officerID, a.By, now); err != nil {
+			return err
+		}
+		if !ov.Day && ov.Removed != "" && !confirm {
+			return &OverrideNeedsConfirm{Override: ov}
+		}
+		return nil
+	})
+	return ov, err
+}
+
 // ConfirmFor marks a man confirmed on his behalf (flow.ConfirmFor).
 func ConfirmFor(ctx context.Context, d *sql.DB, a Actor, assignmentID int64, now time.Time) (flow.Override, error) {
 	var ov flow.Override

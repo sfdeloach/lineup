@@ -275,12 +275,14 @@ func SetOrder(ctx context.Context, q Querier, places map[int64]string) (before, 
 
 const stamp = "2006-01-02T15:04:05Z"
 
-// Advance moves the REs holding a position in an evening service that
-// has started to the back of the order, keeping their order among
-// themselves (EVE-4, EVE-6), and marks the service so it happens once.
-// A man who released isn't holding it, so he keeps his place. It returns
-// the men moved; nothing for a service already advanced, cancelled or
-// not evening.
+// Advance moves the REs who served in an evening service to the back of
+// the order, keeping their order among themselves (EVE-4, EVE-6), and
+// marks the service so it happens once. It runs at the end of the
+// service day: a man served if he holds a position and was checked in
+// (DAY-2); if nobody in the service was checked in, holding a position
+// counts as serving. A man who released isn't holding it, so he keeps
+// his place. It returns the men moved; nothing for a service already
+// advanced, cancelled or not evening.
 func Advance(ctx context.Context, q Querier, serviceID int64, now time.Time) ([]int64, error) {
 	res, err := q.ExecContext(ctx, `UPDATE services SET rotated_at = ?
 		WHERE id = ? AND format = 'evening' AND status = 'published' AND rotated_at IS NULL`,
@@ -298,6 +300,8 @@ func Advance(ctx context.Context, q Querier, serviceID int64, now time.Time) ([]
 		SELECT a.officer_id FROM assignments a JOIN officers o ON o.id = a.officer_id
 		JOIN rotation r ON r.officer_id = a.officer_id
 		WHERE a.service_id = ? AND a.state IN ('assigned', 'confirmed') AND o.office = 'RE'
+		AND (a.officer_id IN (SELECT officer_id FROM check_ins WHERE service_id = a.service_id)
+			OR NOT EXISTS (SELECT 1 FROM check_ins WHERE service_id = a.service_id))
 		ORDER BY r.place`, serviceID)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,23 @@
+{{define "content"}}
+<p class="back"><a href="/day/{{.Service.ID}}">Back to the day-of view</a></p>
+<h1>{{.Heading}}</h1>
+{{template "status" .}}
+<p class="meta">{{.When}}</p>
+{{if .Change}}
+<p>{{.Intro}}{{if .Today}} One tap makes the change; nobody is emailed today.{{else}} The men affected are emailed.{{end}}</p>
+{{range .Groups}}
+<h2>{{.Label}}</h2>
+<ul class="choices">
+{{range .Choices}}<li><form method="post" action="/day/{{$.Service.ID}}/positions/{{.Position}}/move" novalidate>
+  {{template "csrf" $}}
+  {{if .Officer}}<input type="hidden" name="officer" value="{{.Officer}}">{{end}}
+  <button type="submit" class="button secondary">{{.Label}}{{with .Note}} <span class="note-inline">{{.}}</span>{{end}}</button>
+</form></li>
+{{else}}<li class="meta">Nobody.</li>{{end}}
+</ul>
+{{else}}<p class="meta">Nobody else can serve here.</p>
+{{end}}
+{{else}}
+<p>{{if .Full}}Changes are made from the deadline until the end of the service day.{{else}}Only the day-of lead and the administrators change the lineup.{{end}}</p>
+{{end}}
+{{end}}

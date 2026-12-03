@@ -147,3 +147,14 @@ ol.codes li { margin: 0.35rem 0; }
 ol.steps > li { margin-bottom: 1rem; }
 @media (max-width: 24rem) { ol.codes { columns: 1; } }
 @media print { .signed-in { display: none !important; } ol.codes code { font-size: 14pt; } }
+/* The day-of view (DAY-2, DAY-3): big targets for one hand. */
+table.day .actions, ol.day-standby .actions { margin-top: 0.25rem; }
+table.day form.inline { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; }
+.here { font-weight: bold; color: var(--ok); }
+ol.day-standby { padding-left: 1.5rem; }
+ol.day-standby li { padding: 0.5rem 0 0.75rem; border-bottom: 1px solid var(--line); }
+ol.day-standby .name { font-weight: bold; }
+ol.day-standby form.inline { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; }
+ul.choices { list-style: none; padding: 0; margin: 0; }
+ul.choices .button { margin: 0.5rem 0; text-align: left; }
+.note-inline { display: block; font-size: 1rem; font-weight: normal; }

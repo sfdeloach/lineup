@@ -38,7 +38,8 @@ func fill(pattern string, f fx) (method, path string) {
 
 // ACC-1: every route against every role. Admin routes let in only a
 // signed-in administrator past the app step; everyone else is sent to
-// sign in, sent to the app step, or refused. A route added without a
+// sign in, sent to the app step, or refused. Day-of view routes let in
+// the service's lead and administrators, and viewers to look. A route added without a
 // guard fails here, because every registered route is tried.
 func TestRouteTable(t *testing.T) {
 	f := newFx(t)
@@ -50,7 +51,7 @@ func TestRouteTable(t *testing.T) {
 	var admins int
 	for pattern, kind := range routes {
 		_, path, _ := strings.Cut(pattern, " ")
-		if strings.HasPrefix(path, "/admin") != (kind == "admin") {
+		if strings.HasPrefix(path, "/admin") != (kind == "admin") || strings.HasPrefix(path, "/day/") != (kind == "day") {
 			t.Errorf("%s is %s", pattern, kind)
 		}
 		if kind == "admin" {
@@ -62,6 +63,9 @@ func TestRouteTable(t *testing.T) {
 	}
 
 	f.d.Exec(`UPDATE officers SET active = 0 WHERE name = 'Elder Dawson'`)
+	// The day-of view's lead: the service's own, so the seed's default
+	// lead (Elder Able, the "elder" below) doesn't lead it.
+	f.d.Exec(`UPDATE services SET day_of_lead_id = (SELECT id FROM officers WHERE name = 'Elder Bishop') WHERE id = ?`, f.ss[0].ID)
 	type who struct {
 		name, kind, person string
 		mfa                bool
@@ -70,6 +74,7 @@ func TestRouteTable(t *testing.T) {
 	whos := []who{
 		{name: "anonymous"},
 		{"elder (RE)", "officer", "Elder Able", false, ""},
+		{"lead", "officer", "Elder Bishop", false, ""},
 		{"deacon", "officer", "Deacon Zeller", false, ""},
 		{"pastor (TE)", "officer", "Pastor Allen", false, ""},
 		{"viewer", "staff", "Assistant Ford", false, ""},
@@ -124,6 +129,14 @@ func TestRouteTable(t *testing.T) {
 				ok = toSignIn(rec)
 			case kind == "signed-in":
 				ok = rec.Code < 500 && !toSignIn(rec)
+			// The day-of view: the service's lead and administrators act,
+			// viewers look, other officers are refused (DAY-2, ACC-7).
+			case kind == "day" && w.name == "admin, no app code":
+				ok = rec.Code == http.StatusSeeOther && strings.HasPrefix(loc, "/signin/enrol")
+			case kind == "day" && (w.name == "lead" || w.name == "admin" || (w.name == "viewer" && method == "GET")):
+				ok = rec.Code != http.StatusForbidden && !toSignIn(rec) && rec.Code < 500
+			case kind == "day":
+				ok = rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), "day-of lead")
 			case w.name == "admin, no app code":
 				ok = rec.Code == http.StatusSeeOther && strings.HasPrefix(loc, "/signin/enrol")
 			case w.name == "admin":

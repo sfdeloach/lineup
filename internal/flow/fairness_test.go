@@ -144,7 +144,7 @@ func TestEveningFairnessEndToEnd(t *testing.T) {
 				}
 			}
 		}
-		tickFull(t, d, at(0, "18:00"))
+		tickFull(t, d, at(1, "00:01")) // after the service day (EVE-4 [S7])
 		for x := range picked {
 			last[x] = i
 		}

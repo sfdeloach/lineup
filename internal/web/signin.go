@@ -43,6 +43,7 @@ const (
 	routePublic   routeKind = "public"    // anyone
 	routeSignedIn routeKind = "signed-in" // a session
 	routeAdmin    routeKind = "admin"     // a session, administrator, app code passed
+	routeDay      routeKind = "day"       // a session; the service's day-of lead, an administrator, or a viewer to look
 )
 
 type route struct {

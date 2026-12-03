@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/sfdeloach/lineup/internal/dayof"
 	"github.com/sfdeloach/lineup/internal/person"
 )
 
@@ -58,7 +59,7 @@ func Can(ctx context.Context, q person.Querier, p person.Ref, a Action) (bool, e
 // SeesService reports whether a person may see one service's lineup
 // (ACC-2, EVE-12): anyone who may view lineups, except that a deacon
 // sees an evening service only while he holds a position in it, placed
-// there by the administrator. My page lists only positions he holds,
+// there by the administrator, or while he is its day-of lead. My page lists only positions he holds,
 // which this allows; the lineup pages for officers (later in Stage 7)
 // use it.
 func SeesService(ctx context.Context, q person.Querier, p person.Ref, serviceID int64) (bool, error) {
@@ -78,6 +79,11 @@ func SeesService(ctx context.Context, q person.Querier, p person.Ref, serviceID 
 	}
 	if format != "evening" || office != "DEACON" {
 		return true, nil
+	}
+	// The service's day-of lead sees it, a deacon leading an evening
+	// service too (ACC-2 [S7]).
+	if lead, err := dayof.Leads(ctx, q, p, serviceID); err != nil || lead {
+		return lead, err
 	}
 	var n int
 	err = q.QueryRowContext(ctx, `SELECT count(*) FROM assignments

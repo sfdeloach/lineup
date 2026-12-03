@@ -54,7 +54,7 @@ var adminPages = func() map[string]*template.Template {
 
 // accountPages are the sign-in pages and a signed-in person's own pages.
 var accountPages = []string{"signin", "signin-sent", "signin-link", "signin-code", "signin-recovery",
-	"signin-enrol", "signin-codes", "me", "account-message"}
+	"signin-enrol", "signin-codes", "me", "account-message", "day", "day-choose", "day-confirm"}
 
 // adminRoute registers an admin handler behind adminOnly, and notes
 // its pattern for the ACC-1 route table test.
@@ -137,6 +137,10 @@ var done = map[string]string{
 	"alerts-seen":         "Alerts marked seen.",
 	"guide-saved":         "Guide saved. Anyone opening the guide now sees it.",
 	"guide-reset":         "Guide reset to Lineup's text.",
+	"checked-in":          "Checked in.",
+	"check-cleared":       "Check-in mark cleared.",
+	"day-changed":         "Changed. The men affected are being emailed.",
+	"day-changed-today":   "Changed. Nobody is emailed today: tell the men in person.",
 	"signed-out":          "You're signed out.",
 	"signed-out-all":      "You're signed out on every device.",
 	"totp-reset":          "Their authenticator app is reset, and they are signed out everywhere. They set up the app again when they next sign in.",
@@ -365,8 +369,14 @@ var adminFuncs = template.FuncMap{
 	"guideTable": func(caption string, ps []guide.Part, d *guidesData) guideTable {
 		return guideTable{caption, ps, d}
 	},
-	"phone": displayMobile,
-	"tel":   func(m string) template.URL { return template.URL("tel:" + m) },
+	"phone":   displayMobile,
+	"tel":     func(m string) template.URL { return template.URL("tel:" + m) },
+	"sms":     func(m string) template.URL { return template.URL("sms:" + m) },
+	"eastern": eastern,
+	// hereArgs is one man's check-in control on the day-of view.
+	"hereArgs": func(d *dayData, officerID int64, name string, here bool) hereArgs {
+		return hereArgs{CSRF: d.CSRF, Service: d.Service.ID, Officer: officerID, Name: name, Here: here, Full: d.Full}
+	},
 	"when": func(s lineup.Service) string {
 		t, err := s.StartsAt()
 		if err != nil {

@@ -129,7 +129,21 @@ The settings, pause switch and alerts are on the admin screens too.
     most); an administrator past the code step for 2 hours without use
     (12 at most).
   - **My page** (`/me`) lists an officer's upcoming positions and his
-    own contact details, and has "Sign out on every device".
+    own contact details, and has "Sign out on every device". It also
+    lists the services he leads, and for a viewer the day-of views open
+    now.
+  - **Day-of view** (`/day/{service}`): from the deadline until midnight
+    at the end of the service day, the service's day-of lead (and any
+    administrator) sees every position with the man, his status and his
+    phone, and the standby list in sign-up order with Call and Text
+    buttons that open the phone's own apps. On the day he taps Here as
+    each man arrives (the marks are deleted after the day). Change beside
+    a position, then a man, reassigns it; Put in a position beside a
+    standby man, then a position, moves him in. On the day that is 2
+    taps and nobody is emailed (tell them in person; the man moved in is
+    confirmed and checked in); before the day the men are emailed after
+    a confirmation page. Viewers see the page with names only; other
+    officers can't open it. The lead's deadline email links to it.
     Deactivating someone or removing a role signs them out at once.
   - A lost phone: another administrator resets the app from the Roles
     screen. For the last administrator, run this on the server:
@@ -163,7 +177,8 @@ The settings, pause switch and alerts are on the admin screens too.
       change only through the Evening screen, and a pastor's position
       only through his entry. Placing an elder by hand in an evening
       lineup doesn't change the rotation order.
-    - Nothing can be changed once the service starts.
+    - Nothing can be changed here once the service starts; on the day,
+      changes are made on the day-of view.
   - **Officers:** add and edit officers (name, office, team, email,
     mobile), and download the list as a spreadsheet (CSV). An officer's
     office and team can't change while he is on a base roster or holds
@@ -217,9 +232,10 @@ The settings, pause switch and alerts are on the admin screens too.
     order or someone's unavailability changes, and once more at
     publishing. Two days before publishing, if nothing is entered, each
     administrator is emailed and alerted; at publishing the lineup is
-    held back, and entering it later publishes it at once. When the
-    service starts, the elders then serving move to the bottom of the
-    order. The order page sets anyone's place; a new elder joins at the
+    held back, and entering it later publishes it at once. After the
+    service day, the elders then serving who were checked in move to the
+    bottom of the order (if nobody was checked in, every elder serving
+    moves). The order page sets anyone's place; a new elder joins at the
     bottom, and a deactivated one keeps his place for when he returns.
     Once published, the entry can still be changed until the service
     starts: the page first shows each position that changes and who is

@@ -2,8 +2,10 @@ Elder Able,
 
 You are the day-of lead for Communion on Sunday, January 3, 2027. The
 confirmation deadline has passed, so this lineup is final. Print it
-if it helps on the day. Any change from here is made by the
-administrator, who will tell you.
+if it helps on the day. From now until the end of the service day
+you can change positions, call or text the standby men, and on the
+day check men in, on the day-of view (sign in first). The
+administrator may change it too, and will tell you.
 
 1st service, 9:30 am
 
@@ -29,6 +31,7 @@ administrator, who will tell you.
   W10  Wayside 10   Deacon Fisher        Unconfirmed
 
   Standby: nobody
+  Day-of view: http://localhost:8080/day/1
 
 2nd service, 11:00 am
 
@@ -54,3 +57,4 @@ administrator, who will tell you.
   W10  Wayside 10   —                    Open
 
   Standby: nobody
+  Day-of view: http://localhost:8080/day/2

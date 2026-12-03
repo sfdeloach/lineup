@@ -318,6 +318,19 @@ func TestSeesService(t *testing.T) {
 	if sees(p.deacon, eveningSvc) || sees(person.StaffRef(999), morning) {
 		t.Error("released deacon, or unknown person, sees it")
 	}
+	// ACC-2 [S7]: the evening service's day-of lead sees it, a deacon too.
+	if _, err := d.Exec(`UPDATE services SET day_of_lead_id = ? WHERE id = ?`, p.deacon.ID, eveningSvc); err != nil {
+		t.Fatal(err)
+	}
+	if !sees(p.deacon, eveningSvc) {
+		t.Error("deacon leading the evening service doesn't see it")
+	}
+	if _, err := d.Exec(`UPDATE services SET day_of_lead_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if sees(p.deacon, eveningSvc) {
+		t.Error("deacon no longer leading still sees it")
+	}
 }
 
 // NFR-13: the packet role goes to a staff record only, allows nothing in

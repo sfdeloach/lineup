@@ -5,7 +5,7 @@
 {{template "status" .}}
 <p class="meta">{{when $svc.Service}} · Team {{$svc.Service.DeaconTeam}} · {{$svc.Service.Status}}{{if $svc.Service.Frozen}} · frozen{{end}} ·
   {{$svc.Confirmed}} confirmed, {{$svc.Unconfirmed}} unconfirmed, {{$svc.Open}} open</p>
-<p><a href="/admin/print/{{$svc.Service.Date}}">Print this date's final lineup</a></p>
+<p><a href="/admin/print/{{$svc.Service.Date}}">Print this date's final lineup</a> · <a href="/day/{{$svc.Service.ID}}">Day-of view</a></p>
 {{if $svc.Evening}}<p class="meta">Preacher: {{if $svc.Preacher}}{{$svc.Preacher}}{{else}}not entered yet{{end}} ·
   <a href="/admin/evening/{{$svc.Service.Occasion}}">Preacher and pastors</a></p>{{end}}
 {{with .Lock}}<p class="note">{{.}}</p>{{else}}<p>Choose a position to place, replace, remove or confirm a man.{{if eq $svc.Service.Status "draft"}} This lineup is a draft: nobody is told of changes until it is published, and rebuilding drafts from the rosters undoes them.{{end}}</p>{{end}}

@@ -1,0 +1,58 @@
+{{define "content"}}
+<p class="back">{{if .User.Admin}}<a href="/admin/services/{{.Service.ID}}">Back to the service</a>{{else}}<a href="/me">Back to My page</a>{{end}}</p>
+<h1>{{.Title}}</h1>
+{{template "status" .}}
+<p class="meta">{{when .Service}} · Day-of lead: {{with .Lead}}{{.}}{{else}}none set{{end}}</p>
+{{if eq .Phase 0}}
+<p>This view opens at the deadline, {{eastern .Opens}}, when the lineup is frozen.</p>
+{{else if eq .Phase 3}}
+<p>{{if eq .Service.Status "cancelled"}}This service is cancelled.{{else}}This service's day has ended. Check-in marks are deleted after the day.{{end}}</p>
+{{else}}
+{{if .Today}}<p>{{if .Full}}Mark each man here as he arrives. Changes made today aren't emailed: tell the men in person.{{else}}Today's lineup, with who is here. Only the day-of lead and the administrators change it.{{end}} {{.Here}} checked in.</p>
+{{else}}<p>{{if .Full}}The lineup is frozen. Changes made before the service day are emailed to the men affected. Check-in opens on the day.{{else}}The frozen lineup. Only the day-of lead and the administrators change it.{{end}}</p>{{end}}
+
+<p><a href="#standby-title">Jump to the standby list ({{len .Standby}})</a></p>
+
+<table class="stack day">
+  <caption>Positions</caption>
+  <thead><tr><th scope="col">Position</th><th scope="col">Officer</th><th scope="col">Status</th>{{if .Today}}<th scope="col">Here</th>{{end}}{{if .Full}}<th scope="col">Phone</th>{{end}}{{if .Change}}<th scope="col">Change</th>{{end}}</tr></thead>
+  <tbody>
+  {{range .Rows}}
+    <tr id="p{{.A.ID}}" class="state-{{.A.State}}">
+      <th scope="row" data-label="Position">{{.A.Position.Name}} ({{.A.Position.Code}})</th>
+      <td data-label="Officer"{{if .A.OfficerID}} id="o{{.A.OfficerID}}"{{end}}>{{with .A.Name}}{{.}}{{else}}—{{end}}</td>
+      <td data-label="Status">{{if eq .A.State "confirmed"}}Confirmed{{else if eq .A.State "assigned"}}Not yet confirmed{{else}}Open{{end}}</td>
+      {{if $.Today}}<td data-label="Here">{{if .A.OfficerID}}{{template "here" (hereArgs $ .A.OfficerID .A.Name .Here)}}{{else}}—{{end}}</td>{{end}}
+      {{if $.Full}}<td data-label="Phone">{{with .Mobile}}{{template "phone-links" .}}{{else}}{{if .A.OfficerID}}No mobile{{else}}—{{end}}{{end}}</td>{{end}}
+      {{if $.Change}}<td data-label="Change">{{if .Pastor}}On the Evening screen{{else}}<a class="button-link secondary" href="/day/{{$.Service.ID}}/positions/{{.A.ID}}">Change<span class="visually-hidden"> {{.A.Position.Code}}</span></a>{{end}}</td>{{end}}
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+
+<section aria-labelledby="standby-title">
+<h2 id="standby-title">Standby, in sign-up order</h2>
+{{if .Standby}}<ol class="day-standby">
+{{range .Standby}}<li id="o{{.Officer.ID}}">
+  <span class="name">{{.Officer.Name}}</span>{{if $.Today}}{{if not $.Full}} · {{if .Here}}Here{{else}}Not checked in{{end}}{{end}}{{end}}
+  <div class="actions">
+  {{if $.Today}}{{if $.Full}}{{template "here" (hereArgs $ .Officer.ID .Officer.Name .Here)}}{{end}}{{end}}
+  {{if $.Full}}{{with .Mobile}}{{template "phone-links" .}}{{else}}<span class="meta">No mobile</span>{{end}}{{end}}
+  {{if $.Change}}<a class="button-link" href="/day/{{$.Service.ID}}/standby/{{.Officer.ID}}">Put in a position<span class="visually-hidden">: {{.Officer.Name}}</span></a>{{end}}
+  </div>
+</li>
+{{end}}</ol>{{else}}<p class="meta">Nobody is on standby.</p>{{end}}
+</section>
+{{end}}
+{{end}}
+
+{{define "here"}}{{if .Full}}<form method="post" action="/day/{{.Service}}/here" class="inline" novalidate>
+  {{template "csrf" .}}
+  <input type="hidden" name="officer" value="{{.Officer}}">
+  {{if .Here}}<input type="hidden" name="on" value="0">
+  <span class="here">Here</span> <button type="submit" class="button small secondary">Clear<span class="visually-hidden"> {{.Name}}</span></button>
+  {{else}}<input type="hidden" name="on" value="1">
+  <button type="submit" class="button small confirm">Here<span class="visually-hidden">: {{.Name}}</span></button>{{end}}
+</form>{{else}}{{if .Here}}Here{{else}}Not checked in{{end}}{{end}}{{end}}
+
+{{define "phone-links"}}<a class="button-link secondary" href="{{tel .}}">Call<span class="visually-hidden"> {{phone .}}</span></a> <a class="button-link secondary" href="{{sms .}}">Text<span class="visually-hidden"> {{phone .}}</span></a>{{end}}

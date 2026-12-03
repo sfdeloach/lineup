@@ -9,6 +9,7 @@ import (
 
 	"github.com/sfdeloach/lineup/internal/audit"
 	"github.com/sfdeloach/lineup/internal/auth"
+	"github.com/sfdeloach/lineup/internal/checkin"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
@@ -182,9 +183,9 @@ func joinNotes(notes []string, more string) string {
 // open positions whose next tier is due are offered to it (CRC-3 to
 // CRC-6), audit entries older than the audit_months setting are deleted
 // (ACC-8), evening services not entered are reminded (GEN-5), the REs
-// who served in evening services that have started move to the back of
-// the rotation order (EVE-4), and unavailability that has ended is
-// deleted (OFF-7). The fallback packet goes out if a week has passed
+// who served in evening services whose day has ended move to the back
+// of the rotation order (EVE-4), check-in marks from earlier days are
+// deleted (DAY-5), and unavailability that has ended is deleted (OFF-7). The fallback packet goes out if a week has passed
 // since the last one (NFR-13).
 func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 	return func(ctx context.Context, now time.Time) error {
@@ -213,7 +214,12 @@ func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 		if err := auth.Prune(ctx, d, now); err != nil { // ACC-9
 			return err
 		}
-		_, err = unavail.Prune(ctx, d, now.In(lineup.Zone).Format(lineup.DateLayout))
+		today := now.In(lineup.Zone).Format(lineup.DateLayout)
+		// After eveningSweep, which counts the evening marks (DAY-5).
+		if _, err := checkin.Prune(ctx, d, today); err != nil {
+			return err
+		}
+		_, err = unavail.Prune(ctx, d, today)
 		return err
 	}
 }

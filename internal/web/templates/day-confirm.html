@@ -1,0 +1,13 @@
+{{define "content"}}
+<h1>Confirm the change</h1>
+{{template "status" .}}
+<p>Nothing has changed yet. {{.When}}, {{.Position}} changes like this:</p>
+<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
+<form method="post" action="{{.Action}}" class="inline" novalidate>
+  {{template "csrf" .}}
+  {{with .Officer}}<input type="hidden" name="officer" value="{{.}}">{{end}}
+  <input type="hidden" name="confirm" value="1">
+  <button type="submit" class="button release">Yes, make the change and email them</button>
+</form>
+<p><a href="/day/{{.Service.ID}}">No, go back to the day-of view</a></p>
+{{end}}

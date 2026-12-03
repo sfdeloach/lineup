@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Communion, Sunday, January 3, 2027</title></head>
 <body style="margin:0;padding:16px;font-family:Georgia,serif;font-size:18px;line-height:1.5;color:#1a1a1a;background:#ffffff">
 <p>Elder Able,</p>
-<p>You are the day-of lead for Communion on Sunday, January 3, 2027. The confirmation deadline has passed, so this lineup is final. Print it if it helps on the day. Any change from here is made by the administrator, who will tell you.</p>
+<p>You are the day-of lead for Communion on Sunday, January 3, 2027. The confirmation deadline has passed, so this lineup is final. Print it if it helps on the day. From now until the end of the service day you can change positions, call or text the standby men, and on the day check men in, on the day-of view (sign in first). The administrator may change it too, and will tell you.</p>
 <h2 style="font-size:20px;margin:24px 0 8px">1st service, 9:30 am</h2>
 <table style="font-size:16px;border-collapse:collapse;margin:0 0 16px">
 <thead><tr><th scope="col" style="text-align:left;padding:4px 12px 4px 0">Position</th><th scope="col" style="text-align:left;padding:4px 12px 4px 0">Officer</th><th scope="col" style="text-align:left;padding:4px 0">Status</th></tr></thead>
@@ -31,6 +31,7 @@
 </tbody>
 </table>
 <p><strong>Standby:</strong> nobody</p>
+<p><a href="http://localhost:8080/day/1">Open the day-of view</a></p>
 <h2 style="font-size:20px;margin:24px 0 8px">2nd service, 11:00 am</h2>
 <table style="font-size:16px;border-collapse:collapse;margin:0 0 16px">
 <thead><tr><th scope="col" style="text-align:left;padding:4px 12px 4px 0">Position</th><th scope="col" style="text-align:left;padding:4px 12px 4px 0">Officer</th><th scope="col" style="text-align:left;padding:4px 0">Status</th></tr></thead>
@@ -58,5 +59,6 @@
 </tbody>
 </table>
 <p><strong>Standby:</strong> nobody</p>
+<p><a href="http://localhost:8080/day/2">Open the day-of view</a></p>
 </body>
 </html>

@@ -59,6 +59,15 @@ page.
 (`acc1_test.go`) tries every admin route as every role. A route added
 any other way fails that test.
 
+The **day-of view** (`/day/...`, `internal/web/day.go`) goes through
+`dayRoute`, which wraps it in `dayGuard` after steps 1 to 3: the
+service's day-of lead acts; an administrator acts after step 4's app
+step; a viewer may open the pages but every POST is refused (403);
+anyone else gets a 403. The ACC-1 test checks these as its route kind
+`day`. Its pages are account pages (no admin nav), built for a phone in
+one hand: a button for each choice instead of a select, so a change is
+two taps on the day.
+
 The sign-in pages and **My page** use the same layout and form parts,
 with `account-parts.html` in place of the admin nav: they are listed in
 `accountPages`. Every page shows who is signed in, with My page,
@@ -142,8 +151,10 @@ POST → parseForm (64 KB limit, fields trimmed)
   `data-label` on every cell. On a phone each row becomes a labelled card.
 - Contact details (ACC-7): admin pages may show emails and mobiles.
   Mobiles show as `(407) 555-0101` with a `tel:` link. No officer or
-  viewer page shows either, apart from the CRC-7 call card (a test
-  checks this). Alerts and audit entries never hold them.
+  viewer page shows either, apart from the CRC-7 call card and the
+  day-of view for its own lead, which has Call (`tel:`) and Text
+  (`sms:`) buttons; a viewer's day-of view shows names only (tests check
+  this). Alerts and audit entries never hold them.
 
 ## Printing
 

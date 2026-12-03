@@ -35,6 +35,8 @@ type Lineup struct {
 
 	Standby       []string // standby volunteers' names, in sign-up order (STB-6)
 	StandbyTarget int      // how many the service should have (STB-4)
+
+	DayURL string // the lead's day-of view (DAY-2), in his own final lineup only
 }
 
 // BelowTarget reports whether the service has fewer standby volunteers

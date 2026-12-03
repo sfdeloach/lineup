@@ -152,9 +152,9 @@ func TestChangePublishedEvening(t *testing.T) {
 		t.Errorf("changed notice to %d, want the lead %d", q["evening-changed"][0], lead)
 	}
 
-	// At the start, the three Wayside men move to the back; the two
-	// dropped are now at the front.
-	tickFull(t, d, eastern("2027-01-17 18:00"))
+	// After the service day, the three Wayside men move to the back; the
+	// two dropped are now at the front.
+	tickFull(t, d, eastern("2027-01-18 00:01"))
 	want := append(append([]int64{}, order[3:]...), order[:3]...)
 	if got := rotationOrder(t, d); !slices.Equal(got, want) {
 		t.Errorf("order after the start = %v, want %v", got, want)

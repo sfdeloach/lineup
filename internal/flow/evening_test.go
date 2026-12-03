@@ -281,11 +281,13 @@ func TestEveningRotationThroughService(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tickFull(t, d, eastern("2027-01-17 17:59"))
+	// EVE-4 [S7]: nothing moves during the service day, so the day-of
+	// lead's check-in marks can count.
+	tickFull(t, d, eastern("2027-01-17 23:59"))
 	if got := rotationOrder(t, d); !slices.Equal(got, o) {
-		t.Fatalf("order moved before the start: %v", got)
+		t.Fatalf("order moved during the service day: %v", got)
 	}
-	tickFull(t, d, eastern("2027-01-17 18:00"))
+	tickFull(t, d, eastern("2027-01-18 00:01"))
 	want := append(append([]int64{o[0], o[1]}, o[6:]...), o[2:6]...)
 	got := rotationOrder(t, d)
 	// Someone may have claimed the released spot from standby or the RE
@@ -293,7 +295,7 @@ func TestEveningRotationThroughService(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("order after the service = %v, want %v", got, want)
 	}
-	tickFull(t, d, eastern("2027-01-17 19:00"))
+	tickFull(t, d, eastern("2027-01-18 01:00"))
 	if again := rotationOrder(t, d); !slices.Equal(again, want) {
 		t.Errorf("moved twice: %v", again)
 	}

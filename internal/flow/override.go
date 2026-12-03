@@ -25,7 +25,10 @@ type Override struct {
 	Lines    []string
 	Late     bool
 	Lead     string
+	Day      bool     // made on the service day from the day-of view: nobody is emailed (DAY-3)
+	Removed  string   // the man taken out, if any ("" when the position was open)
 	forLead  []string // the changes in words for the day-of lead, names only (ACC-7)
+	leadBy   string   // the day-of lead as an actor; he isn't told his own changes
 }
 
 // add records one change in words: for the administrator, and for the
@@ -64,6 +67,9 @@ func overrideStart(ctx context.Context, tx *sql.Tx, assignmentID int64, now time
 			return a, ov, err
 		}
 		ov.Lead = lead.Name
+		if lead.Name != "" {
+			ov.leadBy = lineup.Actor(lead.Ref)
+		}
 	}
 	return a, ov, nil
 }
@@ -88,6 +94,7 @@ func Place(ctx context.Context, tx *sql.Tx, assignmentID, officerID int64, actor
 	if err := ov.placed(ctx, tx, a, officerID, now); err != nil {
 		return ov, err
 	}
+	ov.madeBy(actor)
 	return ov, ov.tellLead(ctx, tx, now)
 }
 
@@ -143,6 +150,7 @@ func Remove(ctx context.Context, tx *sql.Tx, assignmentID, replacementID int64, 
 		}
 	}
 	ov.add(line, was.Name+" no longer serves.")
+	ov.Removed = was.Name
 	switch {
 	case replacementID != 0:
 		a, err := lineup.Place(ctx, tx, assignmentID, replacementID, actor)
@@ -166,6 +174,7 @@ func Remove(ctx context.Context, tx *sql.Tx, assignmentID, replacementID int64, 
 		}
 		ov.add(fmt.Sprintf("The position opens and is offered to standby, then to %s. He isn't offered it again.", then), "")
 	}
+	ov.madeBy(actor)
 	return ov, ov.tellLead(ctx, tx, now)
 }
 
@@ -188,11 +197,20 @@ func ConfirmFor(ctx context.Context, tx *sql.Tx, assignmentID int64, actor strin
 }
 
 // tellLead emails the day-of lead the changes made after the deadline,
-// names only (ACC-7), as for an evening entry change.
+// names only (ACC-7), as for an evening entry change. Nothing is sent
+// when there is nothing for him (EnqueueEveningChanged).
 func (ov *Override) tellLead(ctx context.Context, tx *sql.Tx, now time.Time) error {
-	if !ov.Late {
+	if !ov.Late || len(ov.forLead) == 0 {
 		return nil
 	}
 	_, err := notice.EnqueueEveningChanged(ctx, tx, ov.Service.ID, ov.forLead, now)
 	return err
+}
+
+// madeBy notes who is making the change, so the day-of lead isn't told
+// of his own changes (DAY-3).
+func (ov *Override) madeBy(actor string) {
+	if actor == ov.leadBy {
+		ov.forLead = nil
+	}
 }

@@ -25,6 +25,22 @@
 {{end}}
 {{end}}
 
+{{if .Leads}}
+<h2>Services you lead</h2>
+<ul class="services">
+{{range .Leads}}<li>{{when .Service}}, {{service_name .Service}}:
+  {{if .Open}}<a class="button-link" href="/day/{{.Service.ID}}">Day-of view<span class="visually-hidden">, {{when .Service}}</span></a>{{else}}the day-of view opens at the deadline, {{eastern .Opens}}.{{end}}</li>
+{{end}}</ul>
+{{end}}
+
+{{if .Viewing}}
+<h2>Lineups on the day</h2>
+<ul class="services">
+{{range .Viewing}}<li>{{when .Service}}, {{service_name .Service}}:
+  <a href="/day/{{.Service.ID}}">Day-of view<span class="visually-hidden">, {{when .Service}}</span></a></li>
+{{end}}</ul>
+{{end}}
+
 <h2>Your contact details</h2>
 <dl class="detail">
   <div><dt>Email</dt><dd>{{.Email}}</dd></div>

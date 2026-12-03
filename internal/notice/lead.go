@@ -89,6 +89,7 @@ func (c Composer) composeLeadDay(ctx context.Context, tx *sql.Tx, it outbox.Item
 		if err != nil {
 			return Notice{}, err
 		}
+		l.DayURL = fmt.Sprintf("%s/day/%d", c.BaseURL, s.ID)
 		n.Lineups = append(n.Lineups, l)
 		if l.StartsAt.After(last) {
 			last = l.StartsAt

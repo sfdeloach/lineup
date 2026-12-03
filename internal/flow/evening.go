@@ -236,7 +236,7 @@ func holdEvening(ctx context.Context, tx *sql.Tx, s lineup.Service, now time.Tim
 
 // eveningSweep is the evening part of each tick: the GEN-5 reminder for
 // drafts still not entered in the two days before publishing, and moving the
-// REs who served in evening services that have started to the back of
+// REs who served in evening services whose day has ended to the back of
 // the rotation order (EVE-4).
 func eveningSweep(ctx context.Context, d *sql.DB, now time.Time) error {
 	tx, err := d.BeginTx(ctx, nil)
@@ -288,8 +288,10 @@ func eveningSweep(ctx context.Context, d *sql.DB, now time.Time) error {
 		}
 	}
 
+	// EVE-4 [S7]: once the service day has ended, so the day-of lead's
+	// check-in marks are in.
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM services
-		WHERE format = 'evening' AND status = 'published' AND rotated_at IS NULL AND date <= ?`, today)
+		WHERE format = 'evening' AND status = 'published' AND rotated_at IS NULL AND date < ?`, today)
 	if err != nil {
 		return err
 	}
@@ -298,17 +300,7 @@ func eveningSweep(ctx context.Context, d *sql.DB, now time.Time) error {
 		return err
 	}
 	for _, id := range ids {
-		s, err := lineup.GetService(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if started, err := hasStarted(s, now); err != nil || !started {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := rotation.Advance(ctx, tx, s.ID, now); err != nil {
+		if _, err := rotation.Advance(ctx, tx, id, now); err != nil {
 			return err
 		}
 	}

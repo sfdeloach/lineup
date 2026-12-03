@@ -147,9 +147,9 @@ func TestEveningReleaseTiers(t *testing.T) {
 		t.Errorf("late release queued %v", q)
 	}
 
-	// At the start: the four then serving move to the back, in order;
-	// the three who released keep their places.
-	tickFull(t, d, eastern("2027-01-17 18:00"))
+	// After the service day: the four then serving move to the back, in
+	// order; the three who released keep their places.
+	tickFull(t, d, eastern("2027-01-18 00:01"))
 	served := []int64{order[3], order[4], standbyMan, claimer}
 	var after []int64
 	for _, x := range order {
