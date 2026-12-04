@@ -1,0 +1,14 @@
+{{define "content"}}
+<p class="back"><a href="{{.BackHref}}">Back to the lineup</a></p>
+<h1>{{.Title}}</h1>
+{{template "status" .}}
+<p>{{.Body}}</p>
+{{template "detail" .Detail}}
+{{if .Standby}}
+<form method="post" action="/lineup/{{.Service.ID}}/standby" novalidate>
+  {{template "csrf" .}}
+  <button type="submit" class="button confirm">Stand by for this service</button>
+</form>
+<p class="note">Nothing has changed yet. It changes only when you press the button.</p>
+{{end}}
+{{end}}

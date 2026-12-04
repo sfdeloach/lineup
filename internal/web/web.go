@@ -82,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	s.routes = nil
 	s.signinRoutes(mux)
 	s.dayRoutes(mux)
+	s.lineupRoutes(mux)
 	s.adminRoutes(mux)
 	static, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))

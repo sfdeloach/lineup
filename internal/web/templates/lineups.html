@@ -1,0 +1,17 @@
+{{define "content"}}
+<p class="back"><a href="/me">Back to My page</a></p>
+<h1>Lineups</h1>
+{{template "status" .}}
+{{if .Days}}
+<p>Every published lineup that hasn't started. Open one to see who serves{{if .Officer}}, to claim an open morning position, or to stand by{{end}}.</p>
+{{range .Days}}
+<h2>{{.Date}}</h2>
+<ul class="lineups">
+{{range .Services}}<li><a class="button-link secondary" href="/lineup/{{.Service.ID}}">{{service_name .Service}}<span class="visually-hidden">, {{when .Service}}</span></a>
+  <span class="meta">{{when .Service}} · {{if .Open}}{{.Open}} open{{else}}All filled{{end}}{{with .Yours}} · You serve at {{.}}{{end}}{{if .Standby}} · You're on standby{{end}}</span></li>
+{{end}}</ul>
+{{end}}
+{{else}}
+<p>No lineups are published right now. Each lineup is published about ten days before its service.</p>
+{{end}}
+{{end}}

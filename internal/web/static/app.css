@@ -158,3 +158,13 @@ ol.day-standby form.inline { display: inline-flex; align-items: center; gap: 0.5
 ul.choices { list-style: none; padding: 0; margin: 0; }
 ul.choices .button { margin: 0.5rem 0; text-align: left; }
 .note-inline { display: block; font-size: 1rem; font-weight: normal; }
+/* The lineup pages: one line per position, even on a phone. */
+table.compact { width: 100%; border-collapse: collapse; font-size: 1rem; }
+table.compact caption { text-align: left; color: var(--muted); padding: 0.25rem 0; }
+table.compact th, table.compact td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.compact td { overflow-wrap: break-word; }
+table.compact tr.you { background: #eef5f0; }
+table.compact .claim { margin-left: 0.25rem; padding: 0.3rem 0.8rem; }
+ul.lineups { list-style: none; padding: 0; }
+ul.lineups li { margin: 0 0 0.9rem; }
+ul.lineups .meta { display: block; }

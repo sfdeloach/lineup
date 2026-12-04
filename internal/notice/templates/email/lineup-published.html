@@ -1,3 +1,4 @@
 {{define "lineup-published.html"}}{{template "lineup.head.html" .}}<p>The Communion lineup for {{.DateName}} has been published. Each man has been asked to confirm or release his position, so it may still change until the deadline.</p>
 {{range .Lineups}}<h2 style="font-size:20px;margin:24px 0 8px">{{.Name}}</h2>
-{{template "lineup.rows.html" .}}{{end}}{{template "lineup.foot.html" .}}{{end}}
+{{template "lineup.rows.html" .}}{{end}}{{with .LineupURL}}<p style="margin:24px 0 8px"><a href="{{.}}">See the lineups as they stand now</a> (you'll be asked to sign in)</p>
+{{end}}{{template "lineup.foot.html" .}}{{end}}

@@ -56,5 +56,6 @@
 <tr><td style="padding:2px 12px 2px 0">Wayside 10 (W10)</td><td style="padding:2px 12px 2px 0">—</td><td style="padding:2px 0">Open</td></tr>
 </tbody>
 </table>
+<p style="margin:24px 0 8px"><a href="http://localhost:8080/lineup">See the lineups as they stand now</a> (you'll be asked to sign in)</p>
 </body>
 </html>

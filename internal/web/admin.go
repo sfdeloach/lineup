@@ -54,7 +54,8 @@ var adminPages = func() map[string]*template.Template {
 
 // accountPages are the sign-in pages and a signed-in person's own pages.
 var accountPages = []string{"signin", "signin-sent", "signin-link", "signin-code", "signin-recovery",
-	"signin-enrol", "signin-codes", "me", "account-message", "day", "day-choose", "day-confirm"}
+	"signin-enrol", "signin-codes", "me", "account-message", "day", "day-choose", "day-confirm",
+	"lineups", "lineup", "lineup-claim", "lineup-filled"}
 
 // adminRoute registers an admin handler behind adminOnly, and notes
 // its pattern for the ACC-1 route table test.
@@ -141,6 +142,9 @@ var done = map[string]string{
 	"check-cleared":       "Check-in mark cleared.",
 	"day-changed":         "Changed. The men affected are being emailed.",
 	"day-changed-today":   "Changed. Nobody is emailed today: tell the men in person.",
+	"claimed":             "Thank you, the position is yours, and you're confirmed. An email with your guide and a link to release it, if you must, is on its way.",
+	"standby-joined":      "Thank you, you're on standby. If a position opens, you'll be among the first offered it, by email. A confirmation with a link to withdraw is on its way.",
+	"standby-withdrawn":   "You've withdrawn from standby for this service.",
 	"signed-out":          "You're signed out.",
 	"signed-out-all":      "You're signed out on every device.",
 	"totp-reset":          "Their authenticator app is reset, and they are signed out everywhere. They set up the app again when they next sign in.",

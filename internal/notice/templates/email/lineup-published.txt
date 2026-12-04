@@ -8,5 +8,8 @@ been asked to confirm or release his position, so it may still change
 until the deadline.
 {{range .Lineups}}
 {{.Name}}
-{{template "lineup.rows.text" .}}{{end}}
+{{template "lineup.rows.text" .}}{{end}}{{with .LineupURL}}
+The lineups as they stand now (you'll be asked to sign in):
+{{.}}
+{{end}}
 {{end}}

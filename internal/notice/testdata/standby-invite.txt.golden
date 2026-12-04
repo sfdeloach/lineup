@@ -15,3 +15,6 @@ press it.
 
 What standing by asks of you:
 http://localhost:8080/guide/standby
+
+See the lineups, and stand by from there (you'll be asked to sign in):
+http://localhost:8080/lineup

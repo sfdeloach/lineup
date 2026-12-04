@@ -64,7 +64,9 @@ func sample(kind string) notice.Notice {
 // NOT-1, GEN-7: the email gives the position, trays, guide link, and
 // confirm and release links.
 func TestRenderAssignedEmail(t *testing.T) {
-	m, err := notice.RenderEmail(sample(notice.KindAssigned))
+	n := sample(notice.KindAssigned)
+	n.LineupURL = "http://localhost:8080/lineup/1"
+	m, err := notice.RenderEmail(n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +77,7 @@ func TestRenderAssignedEmail(t *testing.T) {
 	golden(t, "assigned.txt", m.Text)
 	golden(t, "assigned.html", m.HTML)
 	for _, want := range []string{"Lakeside 1", "1 bread, 2 wine", "/a/CONFIRM", "/a/RELEASE", "/guide/L1",
-		"Sunday, January 3, 2027, 9:30 am"} {
+		"Sunday, January 3, 2027, 9:30 am", "/lineup/1"} {
 		if !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, want) {
 			t.Errorf("text or HTML missing %q", want)
 		}

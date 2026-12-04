@@ -138,7 +138,7 @@ func Apply(ctx context.Context, d *sql.DB, s string, now time.Time) (View, error
 	case token.Claim:
 		_, err = Claim(ctx, tx, tok.AssignmentID, tok.OfficerID, tok.ID, now)
 	case token.StandbyJoin:
-		err = joinStandby(ctx, tx, tok, now)
+		err = joinByLink(ctx, tx, tok, now)
 	case token.StandbyWithdraw:
 		err = withdraw(ctx, tx, tok)
 	default:
@@ -180,7 +180,7 @@ func StandbyInstead(ctx context.Context, d *sql.DB, s string, now time.Time) (Vi
 	if a.State == lineup.Open {
 		return View{Token: tok, Err: lineup.ErrBadState}, lineup.ErrBadState
 	}
-	if err := joinStandby(ctx, tx, tok, now); err != nil {
+	if err := joinByLink(ctx, tx, tok, now); err != nil {
 		return View{Token: tok, Err: err}, err
 	}
 	v, err := details(ctx, tx, tok, now)
@@ -193,15 +193,24 @@ func StandbyInstead(ctx context.Context, d *sql.DB, s string, now time.Time) (Vi
 // joinStandby puts a man on standby (STB-1), confirms it with his
 // withdraw link (STB-2), and offers him any position in the service
 // already being offered (STB-5).
-func joinStandby(ctx context.Context, tx *sql.Tx, tok token.Token, now time.Time) error {
-	if err := standby.Join(ctx, tx, tok.ServiceID, tok.OfficerID, now); err != nil {
+// tell queues his confirmation, with a send key unique to this sign-up.
+func joinStandby(ctx context.Context, tx *sql.Tx, serviceID, officerID int64, now time.Time, tell func() error) error {
+	if err := standby.Join(ctx, tx, serviceID, officerID, now); err != nil {
 		return err
 	}
-	if _, err := notice.EnqueueStandbyJoined(ctx, tx, tok.ServiceID, tok.OfficerID, tok.ID, now); err != nil {
+	if err := tell(); err != nil {
 		return err
 	}
-	_, err := offer.OfferNewStandby(ctx, tx, tok.ServiceID, tok.OfficerID, now)
+	_, err := offer.OfferNewStandby(ctx, tx, serviceID, officerID, now)
 	return err
+}
+
+// joinByLink is joinStandby for a standby or claim link.
+func joinByLink(ctx context.Context, tx *sql.Tx, tok token.Token, now time.Time) error {
+	return joinStandby(ctx, tx, tok.ServiceID, tok.OfficerID, now, func() error {
+		_, err := notice.EnqueueStandbyJoined(ctx, tx, tok.ServiceID, tok.OfficerID, tok.ID, now)
+		return err
+	})
 }
 
 // withdraw takes a man off standby (STB-2), until the service starts.

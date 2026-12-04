@@ -3,6 +3,7 @@ package notice_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,33 @@ func TestComposerReminder(t *testing.T) {
 	tx.Commit()
 	if _, err := f.render(t, it, now); !errors.Is(err, outbox.ErrSkip) {
 		t.Errorf("after confirming: err = %v, want ErrSkip", err)
+	}
+}
+
+// NOT-1, Stage 7: the assigned email links to the service's lineup page
+// (sign-in needed); the reminder doesn't.
+func TestComposerAssignedLinksLineup(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	a := f.at(t, 0, "L3")
+	if _, err := notice.EnqueueAssigned(ctx, f.d, a, now); err != nil {
+		t.Fatal(err)
+	}
+	its, _ := outbox.List(ctx, f.d)
+	m, err := f.render(t, its[len(its)-1], now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("/lineup/%d", a.ServiceID)
+	if !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, want) {
+		t.Errorf("assigned email has no %s:\n%s", want, m.Text)
+	}
+	m, err = f.render(t, f.enqueueReminder(t, a), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(m.Text, "/lineup") {
+		t.Error("the reminder links to the lineup")
 	}
 }
 

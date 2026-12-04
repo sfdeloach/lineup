@@ -13,5 +13,6 @@
 <p style="margin:16px 0 8px"><a href="http://localhost:8080/a/RELEASExxxxxxxxxxxxxx" style="display:inline-block;padding:14px 28px;background:#ffffff;color:#8a1c1c;text-decoration:none;border:2px solid #8a1c1c;border-radius:6px;font-size:20px">I can't serve</a></p>
 <p style="font-size:16px;color:#444">Each button opens a page with one more button. Nothing changes until you press it.</p>
 <p><a href="http://localhost:8080/guide/L1">Your position guide</a></p>
+<p><a href="http://localhost:8080/lineup/1">See the whole lineup</a> (you'll be asked to sign in)</p>
 </body>
 </html>

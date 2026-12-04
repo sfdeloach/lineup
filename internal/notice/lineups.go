@@ -133,6 +133,9 @@ func (c Composer) composeDay(ctx context.Context, tx *sql.Tx, it outbox.Item, o 
 		return Notice{}, fmt.Errorf("notice: payload: %w", err)
 	}
 	n := Notice{Kind: it.Kind, To: o, Date: time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, lineup.Zone)}
+	if it.Kind == KindPublished || it.Kind == KindFrozen {
+		n.LineupURL = c.BaseURL + "/lineup"
+	}
 
 	ss, err := lineup.Services(ctx, tx, p.Date)
 	if err != nil {

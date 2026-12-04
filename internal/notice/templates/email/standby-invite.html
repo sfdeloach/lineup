@@ -6,7 +6,8 @@
 <p>The lineup for Communion on {{.DateName}} is published. Would you stand by? If a position opens, standby men are offered it first. You can withdraw at any time before the service.</p>
 {{range .Signups}}<p style="margin:16px 0 8px"><a href="{{.URL}}" style="display:inline-block;padding:14px 28px;background:#1d5c3a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:20px">Stand by: {{.Name}}</a></p>
 {{end}}<p style="font-size:16px;color:#444">Each button opens a page with one more button. Nothing changes until you press it.</p>
-<p><a href="{{.GuideURL}}">What standing by asks of you</a></p>
+<p><a href="{{.GuideURL}}">What standing by asks of you</a></p>{{with .LineupURL}}
+<p><a href="{{.}}">See the lineups, and stand by from there</a> (you'll be asked to sign in)</p>{{end}}
 </body>
 </html>
 {{end}}

@@ -98,6 +98,25 @@ func EnqueueStandbyJoined(ctx context.Context, q outbox.Querier, serviceID, offi
 	}, now)
 }
 
+// EnqueueStandbyJoinedFromLineup is EnqueueStandbyJoined for a sign-up
+// made on the signed-in lineup page, which has no link (STB-1). The send
+// key holds the time and a count of his earlier sign-ups there for the
+// service (the outbox may have pruned some), so joining, withdrawing and
+// joining again sends each confirmation. Call it inside the sign-up's
+// write transaction.
+func EnqueueStandbyJoinedFromLineup(ctx context.Context, q outbox.Querier, serviceID, officerID int64, now time.Time) (bool, error) {
+	prefix := fmt.Sprintf("%s:%d:%d:p", KindStandbyJoined, serviceID, officerID)
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE send_key LIKE ? || '%'`, prefix).Scan(&n); err != nil {
+		return false, err
+	}
+	payload, _ := json.Marshal(Payload{ServiceID: serviceID})
+	return outbox.Enqueue(ctx, q, outbox.Item{
+		SendKey: fmt.Sprintf("%s%d-%d", prefix, now.UnixNano(), n+1),
+		Channel: outbox.Email, Kind: KindStandbyJoined, To: person.OfficerRef(officerID), Payload: payload,
+	}, now)
+}
+
 // composeInvite lists the services the officer can still stand by for,
 // each with a sign-up link valid until that service starts (STB-1,
 // STB-2). It is skipped if there are none left.
@@ -136,6 +155,7 @@ func (c Composer) composeInvite(ctx context.Context, tx *sql.Tx, it outbox.Item,
 		}
 		n.Signups = append(n.Signups, Signup{Service: s, StartsAt: starts, URL: c.BaseURL + "/a/" + tok})
 		n.GuideURL = c.BaseURL + "/guide/standby"
+		n.LineupURL = c.BaseURL + "/lineup"
 	}
 	return n, nil
 }

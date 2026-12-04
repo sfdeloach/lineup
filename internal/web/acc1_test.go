@@ -51,7 +51,8 @@ func TestRouteTable(t *testing.T) {
 	var admins int
 	for pattern, kind := range routes {
 		_, path, _ := strings.Cut(pattern, " ")
-		if strings.HasPrefix(path, "/admin") != (kind == "admin") || strings.HasPrefix(path, "/day/") != (kind == "day") {
+		if strings.HasPrefix(path, "/admin") != (kind == "admin") || strings.HasPrefix(path, "/day/") != (kind == "day") ||
+			(path == "/lineup" || strings.HasPrefix(path, "/lineup/")) != (kind == "lineup") {
 			t.Errorf("%s is %s", pattern, kind)
 		}
 		if kind == "admin" {
@@ -63,6 +64,8 @@ func TestRouteTable(t *testing.T) {
 	}
 
 	f.d.Exec(`UPDATE officers SET active = 0 WHERE name = 'Elder Dawson'`)
+	// The lineup pages show published services only.
+	f.d.Exec(`UPDATE services SET status = 'published'`)
 	// The day-of view's lead: the service's own, so the seed's default
 	// lead (Elder Able, the "elder" below) doesn't lead it.
 	f.d.Exec(`UPDATE services SET day_of_lead_id = (SELECT id FROM officers WHERE name = 'Elder Bishop') WHERE id = ?`, f.ss[0].ID)
@@ -137,6 +140,15 @@ func TestRouteTable(t *testing.T) {
 				ok = rec.Code != http.StatusForbidden && !toSignIn(rec) && rec.Code < 500
 			case kind == "day":
 				ok = rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), "day-of lead")
+			// The lineup pages: everyone who may view lineups gets past the
+			// guard (a morning service here); only officers act, so a viewer's
+			// or staff administrator's standby POST is refused as not an
+			// officer.
+			case kind == "lineup" && method == "POST" && strings.HasSuffix(path, "/standby") && (w.name == "viewer" || strings.HasPrefix(w.name, "admin")):
+				ok = rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), "Only officers")
+			case kind == "lineup":
+				ok = rec.Code < 500 && !toSignIn(rec) && !strings.Contains(rec.Body.String(), "lineup is closed to you") &&
+					!strings.Contains(rec.Body.String(), "lineups are only for")
 			case w.name == "admin, no app code":
 				ok = rec.Code == http.StatusSeeOther && strings.HasPrefix(loc, "/signin/enrol")
 			case w.name == "admin":

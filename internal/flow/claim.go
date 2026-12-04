@@ -32,6 +32,15 @@ var ErrCannotClaim = errors.New("flow: you can't claim this position")
 // unavail.ErrUnavailable and
 // lineup.ErrServiceCancelled.
 func Claim(ctx context.Context, tx *sql.Tx, assignmentID, officerID, claimID int64, now time.Time) (lineup.Assignment, error) {
+	return claim(ctx, tx, assignmentID, officerID, now, func(a lineup.Assignment) error {
+		_, err := notice.EnqueueClaimed(ctx, tx, a.ID, officerID, claimID, now)
+		return err
+	})
+}
+
+// claim is Claim with the confirmation queued by tell, once the position
+// is his.
+func claim(ctx context.Context, tx *sql.Tx, assignmentID, officerID int64, now time.Time, tell func(lineup.Assignment) error) (lineup.Assignment, error) {
 	a, err := lineup.GetAssignment(ctx, tx, assignmentID)
 	if err != nil {
 		return a, err
@@ -68,6 +77,5 @@ func Claim(ctx context.Context, tx *sql.Tx, assignmentID, officerID, claimID int
 	if err := offer.Fill(ctx, tx, a.ID, now); err != nil {
 		return a, err
 	}
-	_, err = notice.EnqueueClaimed(ctx, tx, a.ID, officerID, claimID, now)
-	return a, err
+	return a, tell(a)
 }

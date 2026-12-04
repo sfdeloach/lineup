@@ -8,5 +8,8 @@ The confirmation deadline has passed and the Communion lineup for
 can change it from here.
 {{range .Lineups}}
 {{.Name}}
-{{template "lineup.rows.text" .}}{{end}}
+{{template "lineup.rows.text" .}}{{end}}{{with .LineupURL}}
+The lineups as they stand now (you'll be asked to sign in):
+{{.}}
+{{end}}
 {{end}}

@@ -1,0 +1,45 @@
+{{define "content"}}
+<p class="back"><a href="/lineup">All lineups</a></p>
+<h1>{{.Title}}</h1>
+{{template "status" .}}
+<p class="meta">{{when .Service}}</p>
+{{if .Started}}<p>This service has started.</p>
+{{else if .Frozen}}<p>The deadline has passed, so this lineup is final and positions can't be claimed. The day-of lead fills any open position.</p>
+{{end}}
+{{if .Officer}}<p class="note">To confirm or release your own position, use the links in the email you were sent about it.</p>{{end}}
+
+<table class="compact">
+  <caption>Positions{{if eq .Service.Format "morning"}}, with trays (B bread, W wine){{end}}. Each position links to its guide.</caption>
+  <thead><tr><th scope="col">Position</th>{{if eq .Service.Format "morning"}}<th scope="col">Trays</th>{{end}}<th scope="col">Officer</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {{range .Rows}}
+    <tr id="p{{.A.ID}}"{{if .You}} class="you"{{end}}>
+      <th scope="row"><a href="/guide/{{.A.Position.Code}}">{{.A.Position.Code}}<span class="visually-hidden">, {{.A.Position.Name}}: guide</span></a></th>
+      {{if eq $.Service.Format "morning"}}<td>{{.A.Position.Bread}}B {{.A.Position.Wine}}W</td>{{end}}
+      <td>{{with .A.Name}}{{.}}{{else}}—{{end}}{{if .You}} <strong>(you)</strong>{{end}}</td>
+      <td>{{if eq .A.State "confirmed"}}Confirmed{{else if eq .A.State "assigned"}}Not yet confirmed{{else}}Open{{if .Claim}}
+        <a class="button-link claim" href="/lineup/{{$.Service.ID}}/positions/{{.A.ID}}/claim">Claim<span class="visually-hidden"> {{.A.Position.Code}}</span></a>{{end}}{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{if eq .Service.Format "evening"}}<p>Deacon assistants: Arranged by the on-duty deacon team.</p>{{end}}
+
+<section id="standby" aria-labelledby="standby-title">
+<h2 id="standby-title">Standby, {{len .Standby}} of {{.Cap}}</h2>
+{{if .Standby}}<ol class="standby-names">{{range .Standby}}<li>{{.}}</li>{{end}}</ol>{{else}}<p class="meta">Nobody is on standby yet.</p>{{end}}
+{{if .OnStandby}}{{if not .Started}}
+<form method="post" action="/lineup/{{.Service.ID}}/standby/withdraw" novalidate>
+  {{template "csrf" .}}
+  <p>You're on standby for this service.</p>
+  <button type="submit" class="button release">Withdraw from standby</button>
+</form>{{end}}
+{{else if .CanJoin}}
+<form method="post" action="/lineup/{{.Service.ID}}/standby" novalidate>
+  {{template "csrf" .}}
+  <p>If a position opens, standby men are offered it first. Standing by doesn't put you in a position, and you can withdraw at any time before the service.</p>
+  <button type="submit" class="button confirm">Stand by for this service</button>
+</form>
+{{end}}
+</section>
+{{end}}

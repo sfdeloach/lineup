@@ -16,3 +16,6 @@ Each link opens a page with one button. Nothing changes until you press it.
 
 Your position guide:
   http://localhost:8080/guide/L1
+
+The whole lineup (you'll be asked to sign in):
+  http://localhost:8080/lineup/1

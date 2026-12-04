@@ -37,6 +37,9 @@ type signedInUser struct {
 // Admin reports whether he holds the administrator role.
 func (u *signedInUser) Admin() bool { return slices.Contains(u.Roles, access.Admin) }
 
+// Lineups reports whether he may see the lineup pages (SPEC §4).
+func (u *signedInUser) Lineups() bool { return access.Allowed(u.Roles, access.ViewLineup) }
+
 type userKey struct{}
 
 // user is the signed-in person, or nil.

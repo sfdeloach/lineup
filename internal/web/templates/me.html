@@ -2,6 +2,8 @@
 <h1>My page</h1>
 {{template "status" .}}
 <p>Signed in as <strong>{{.User.Person.Name}}</strong>.</p>
+{{if .User.Lineups}}<p><a class="button-link secondary" href="/lineup">See the lineups</a></p>
+<p class="note">Every published lineup{{if .Officer}}, where you can claim an open morning position or stand by{{end}}.</p>{{end}}
 
 {{if .Officer}}
 <h2>Your upcoming positions</h2>
@@ -12,7 +14,7 @@
   <tbody>
   {{range .Held}}<tr>
     <td data-label="When">{{when .Service}}</td>
-    <td data-label="Service">{{service_name .Service}}</td>
+    <td data-label="Service"><a href="/lineup/{{.Service.ID}}">{{service_name .Service}}<span class="visually-hidden">, {{when .Service}}: lineup</span></a></td>
     <td data-label="Position">{{.Assignment.Position.Name}} ({{.Assignment.Position.Code}})</td>
     <td data-label="Status">{{if eq .Assignment.State "confirmed"}}Confirmed{{else}}Not yet confirmed{{end}}</td>
     <td data-label="Guide"><a href="/guide/{{.Assignment.Position.Code}}">Guide for {{.Assignment.Position.Code}}</a></td>

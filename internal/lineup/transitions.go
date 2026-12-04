@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/sfdeloach/lineup/internal/roster"
 )
 
 var (
@@ -138,4 +140,14 @@ func holderAssignment(ctx context.Context, tx *sql.Tx, assignmentID, officerID i
 		return a, ErrNotHolder
 	}
 	return a, nil
+}
+
+// LastEventID returns the ID of a position's latest history row, such as
+// the claim just recorded, or 0 if it has none. A position's own rows
+// are deleted only with it, so the ID is unique to that change for as
+// long as the position exists.
+func LastEventID(ctx context.Context, q roster.Querier, assignmentID int64) (int64, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM assignment_events WHERE assignment_id = ?`, assignmentID).Scan(&id)
+	return id, err
 }

@@ -19,4 +19,7 @@ Each link opens a page with one button. Nothing changes until you press it.
 
 Your position guide:
   {{.GuideURL}}
-{{end}}
+{{with .LineupURL}}
+The whole lineup (you'll be asked to sign in):
+  {{.}}
+{{end}}{{end}}

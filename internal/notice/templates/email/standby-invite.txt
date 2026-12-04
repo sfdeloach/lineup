@@ -15,4 +15,7 @@ press it.
 
 What standing by asks of you:
 {{.GuideURL}}
-{{end}}
+{{with .LineupURL}}
+See the lineups, and stand by from there (you'll be asked to sign in):
+{{.}}
+{{end}}{{end}}

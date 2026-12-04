@@ -132,6 +132,18 @@ The settings, pause switch and alerts are on the admin screens too.
     own contact details, and has "Sign out on every device". It also
     lists the services he leads, and for a viewer the day-of views open
     now.
+  - **Lineups** (`/lineup`, and `/lineup/{service}` for one): every
+    published lineup that hasn't started, names only, one line per
+    position with its trays and guide. Officers, pastors, viewers and
+    administrators see them; a deacon sees an evening service only if he
+    serves in it or leads it. An elder or deacon taps Claim beside an
+    open morning position, then "Yes, I'll take it" (2 taps; confirmed
+    at once, and emailed his guide with a release link), until the
+    deadline. If someone was first he sees "filled" and can stand by
+    instead. "Stand by for this service" and "Withdraw from standby" are
+    one button each. Confirming and releasing stay with the emailed
+    links. My page, the assignment email, the standby invitation and the
+    viewers' lineup emails link here.
   - **Day-of view** (`/day/{service}`): from the deadline until midnight
     at the end of the service day, the service's day-of lead (and any
     administrator) sees every position with the man, his status and his
@@ -291,7 +303,9 @@ link, in tiers: first that service's standby men, then 24 hours later
 the on-duty deacons, then the off-duty deacons (for an evening service,
 every available elder not already serving). Within 72 hours of the
 service the waits shorten to 4 hours. The first to claim it gets it,
-confirmed, and later claimers see "filled". `serve` moves offers on to
+confirmed, and later claimers see "filled". Any elder or deacon may
+also claim an open morning position from the lineup page without an
+offer. `serve` moves offers on to
 the next tier every minute. A position vacant at publishing goes through
 the same tiers.
 

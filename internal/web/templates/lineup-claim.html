@@ -1,0 +1,13 @@
+{{define "content"}}
+<p class="back"><a href="{{.BackHref}}">Back to the lineup</a></p>
+<h1>{{.Title}}</h1>
+{{template "status" .}}
+{{template "detail" .Detail}}
+<form method="post" action="/lineup/{{.Service.ID}}/positions/{{.Position.ID}}/claim" novalidate>
+  {{template "csrf" .}}
+  <p>The first officer to claim it gets it. Claiming it confirms that you will serve.</p>
+  <button type="submit" class="button confirm">Yes, I'll take it</button>
+</form>
+<p class="note">Nothing has changed yet. It changes only when you press the button.</p>
+<p><a href="/guide/{{.Position.Position.Code}}">The guide for {{.Position.Position.Code}}</a></p>
+{{end}}

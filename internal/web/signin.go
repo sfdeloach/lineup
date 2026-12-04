@@ -44,6 +44,7 @@ const (
 	routeSignedIn routeKind = "signed-in" // a session
 	routeAdmin    routeKind = "admin"     // a session, administrator, app code passed
 	routeDay      routeKind = "day"       // a session; the service's day-of lead, an administrator, or a viewer to look
+	routeLineup   routeKind = "lineup"    // a session; anyone who may view lineups, a deacon an evening service only under ACC-2
 )
 
 type route struct {

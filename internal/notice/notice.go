@@ -119,6 +119,11 @@ type Notice struct {
 	HoldAt   time.Time
 	EnterURL string
 
+	// LineupURL is the signed-in lineup page (Stage 7): the service's, in
+	// the NOT-1 email; the list of lineups, in the standby invitation and
+	// the viewers' published and frozen lineups (NOT-11).
+	LineupURL string
+
 	Signups     []Signup // standby sign-up links (KindStandbyInvite)
 	WithdrawURL string   // KindStandbyJoined
 
@@ -194,6 +199,15 @@ func EnqueuePlaced(ctx context.Context, q outbox.Querier, a lineup.Assignment, n
 // position (CRC-1). claimID keeps the send key unique to this claim.
 func EnqueueClaimed(ctx context.Context, q outbox.Querier, assignmentID, officerID, claimID int64, now time.Time) (bool, error) {
 	return enqueue(ctx, q, KindClaimed, fmt.Sprintf("claimed:%d:%d:%d", assignmentID, officerID, claimID), assignmentID, officerID, now)
+}
+
+// EnqueueClaimedFromLineup queues the CRC-1 confirmation for a claim
+// made on the signed-in lineup page (CRC-9), which has no claim link.
+// eventID, the claim's row in the position's history, keeps the send key
+// unique to this claim: a man who claims, releases and claims again is
+// told each time.
+func EnqueueClaimedFromLineup(ctx context.Context, q outbox.Querier, assignmentID, officerID, eventID int64, now time.Time) (bool, error) {
+	return enqueue(ctx, q, KindClaimed, fmt.Sprintf("claimed:%d:%d:e%d", assignmentID, officerID, eventID), assignmentID, officerID, now)
 }
 
 // EnqueueReleased queues the confirmation of a release made with the
@@ -361,6 +375,9 @@ func (c Composer) composeAssignment(ctx context.Context, tx *sql.Tx, it outbox.I
 		}
 		n.ConfirmURL = c.BaseURL + "/a/" + confirm
 		n.ReleaseURL = c.BaseURL + "/a/" + release
+		if it.Kind == KindAssigned {
+			n.LineupURL = fmt.Sprintf("%s/lineup/%d", c.BaseURL, s.ID)
+		}
 	case KindClaimed:
 		// He took it, confirmed (CRC-1). He gets a release link in case he
 		// can't serve after all.

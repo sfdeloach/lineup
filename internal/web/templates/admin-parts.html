@@ -25,7 +25,7 @@
 {{define "who"}}{{with .User}}
 <div class="signed-in">
   <span>Signed in as <strong>{{.Person.Name}}</strong></span>
-  <a href="/me">My page</a>{{if .Admin}} <a href="/admin">Administration</a>{{end}}
+  <a href="/me">My page</a>{{if .Lineups}} <a href="/lineup">Lineups</a>{{end}}{{if .Admin}} <a href="/admin">Administration</a>{{end}}
   <form method="post" action="/signout" class="inline" novalidate>
     {{template "csrf" $}}
     <button type="submit" class="button small secondary">Sign out</button>
