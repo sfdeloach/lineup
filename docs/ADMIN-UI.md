@@ -4,8 +4,8 @@ How Lineup's admin screens are built, so each new one works the same way.
 Set in Stage 6 with the people-and-roles screens (officers, staff,
 roles, day-of leads, audit log), and followed by the rosters,
 calendar, unavailability, evening, lineup override, settings, alerts,
-guides and print screens, and in Stage 7 by the sign-in pages and My
-page.
+guides and print screens, and in Stage 7 by the sign-in pages, My
+page, the day-of view and the lineup pages.
 
 ## Where things live
 
@@ -67,6 +67,19 @@ anyone else gets a 403. The ACC-1 test checks these as its route kind
 `day`. Its pages are account pages (no admin nav), built for a phone in
 one hand: a button for each choice instead of a select, so a change is
 two taps on the day.
+
+The **lineup pages** (`/lineup`, `/lineup/{service}/...`,
+`internal/web/lineup.go`) go through `lineupRoute`, which wraps them in
+`lineupGuard` after steps 1 to 3: anyone who may view lineups
+(officers, pastors, viewers, administrators, with no app step, since
+they show names only) gets in; a service must be published, or it is a
+404; and `access.SeesService` refuses a deacon an evening service he
+isn't in (403). Whether a man may claim or stand by is the domain's
+rule (`flow.ClaimFromLineup`, `flow.JoinStandby`), checked again on
+each POST. The ACC-1 test checks these as its route kind `lineup`.
+Its tables are `class="compact"`: they stay one line per position on
+a phone, rather than turning into cards, so 20 positions fit a few
+screens.
 
 The sign-in pages and **My page** use the same layout and form parts,
 with `account-parts.html` in place of the admin nav: they are listed in
