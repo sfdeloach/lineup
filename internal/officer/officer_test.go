@@ -183,3 +183,68 @@ func TestUpdate(t *testing.T) {
 		t.Errorf("missing officer: err = %v", err)
 	}
 }
+
+// REC-3: deactivating stamps when he left, which starts the clock for
+// deleting his contact details; reactivating clears it. Once his email
+// is deleted he can't be reactivated until a new one is entered, and an
+// active officer can never be left without an email.
+func TestDeactivatedStamp(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	o, err := officer.Create(ctx, d, officer.Officer{
+		Name: "Elder Able", Office: officer.RE, Active: true, Email: "elder.able@example.org", Mobile: "+14075550101",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := func() (deactivated, deleted *string) {
+		t.Helper()
+		if err := d.QueryRow(`SELECT deactivated_at, contact_deleted_at FROM officers WHERE id = ?`, o.ID).
+			Scan(&deactivated, &deleted); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if at, _ := stamp(); at != nil {
+		t.Fatalf("active officer: deactivated_at = %q, want NULL", *at)
+	}
+	if err := officer.SetActive(ctx, d, o.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if at, _ := stamp(); at == nil {
+		t.Fatal("deactivated officer: deactivated_at is NULL")
+	}
+
+	// His contact details deleted (as records.ForgetContacts does).
+	if _, err := d.Exec(`UPDATE officers SET email = NULL, mobile = NULL,
+		contact_deleted_at = '2027-01-01T00:00:00Z' WHERE id = ?`, o.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := officer.Get(ctx, d, o.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Email != "" || got.Mobile != "" || got.ContactDeleted != "2027-01-01T00:00:00Z" || got.Name != "Elder Able" {
+		t.Errorf("after deletion: %+v", got)
+	}
+	if err := officer.SetActive(ctx, d, o.ID, true); !errors.Is(err, officer.ErrNoEmail) {
+		t.Fatalf("reactivate without email: err = %v, want ErrNoEmail", err)
+	}
+	if _, err := d.Exec(`UPDATE officers SET active = 1 WHERE id = ?`, o.ID); err == nil {
+		t.Fatal("database let an officer with no email be active")
+	}
+
+	got.Email = "elder.able.new@example.org"
+	if _, err := officer.Update(ctx, d, got); err != nil {
+		t.Fatal(err)
+	}
+	if err := officer.SetActive(ctx, d, o.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if at, del := stamp(); at != nil || del != nil {
+		t.Errorf("reactivated: deactivated_at = %v, contact_deleted_at = %v, want both NULL", at, del)
+	}
+	if err := officer.SetActive(ctx, d, 999, true); !errors.Is(err, officer.ErrNotFound) {
+		t.Errorf("missing officer: err = %v, want ErrNotFound", err)
+	}
+}

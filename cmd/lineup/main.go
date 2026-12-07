@@ -44,6 +44,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/admin"
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/backup"
 	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/db"
 	"github.com/sfdeloach/lineup/internal/flow"
@@ -80,6 +81,10 @@ commands:
   audit     list the latest changes to people, roles, leads, rosters, the calendar and settings
   totp      reset an administrator's authenticator app after a lost phone: lineup totp reset EMAIL
             (he sets it up again at his next sign-in; for the last administrator, this is the only way)
+  backup    make one encrypted backup of the database (run nightly by a systemd timer), and delete
+            local backups older than records_days: lineup backup
+            make a new backup key file (once): lineup backup keygen
+  restore   decrypt a backup into a new database and check it: lineup restore -backup FILE -to NEW.db
 
 settings (flags override; run 'lineup <command> -h' for flags):
   LINEUP_DB         database file             (default lineup.db)
@@ -89,11 +94,14 @@ settings (flags override; run 'lineup <command> -h' for flags):
   LINEUP_FROM       From address              (default Lineup <lineup@example.org>)
   LINEUP_REPLY_TO   Reply-To address          (default Church Office <office@example.org>)
   LINEUP_TRUSTED_PROXY  the proxy in front, such as 127.0.0.1 for Caddy (default none)
+  LINEUP_BACKUP_DIR       directory for backups    (default backups)
+  LINEUP_BACKUP_KEY_FILE  backup key file, owner-only (no default; keep a copy in the break-glass envelope)
 `
 
 // config is shared by all commands.
 type config struct {
 	DB, Addr, BaseURL, SMTPAddr, From, ReplyTo, TrustedProxy string
+	BackupDir, KeyFile                                       string
 }
 
 func env(key, def string) string {
@@ -111,6 +119,8 @@ func (c *config) flags(fs *flag.FlagSet) {
 	fs.StringVar(&c.From, "from", env("LINEUP_FROM", "Lineup <lineup@example.org>"), "From address")
 	fs.StringVar(&c.ReplyTo, "reply-to", env("LINEUP_REPLY_TO", "Church Office <office@example.org>"), "Reply-To address")
 	fs.StringVar(&c.TrustedProxy, "trusted-proxy", env("LINEUP_TRUSTED_PROXY", ""), "address of the proxy in front, whose X-Forwarded-For is trusted")
+	fs.StringVar(&c.BackupDir, "dir", env("LINEUP_BACKUP_DIR", "backups"), "directory for backups")
+	fs.StringVar(&c.KeyFile, "key", env("LINEUP_BACKUP_KEY_FILE", ""), "backup key file")
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -124,19 +134,28 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var c config
 	c.flags(fs)
 	seedFile := "testdata/seed.json"
+	var from, to string
 	times := strings.Join(lineup.DefaultMorningTimes, ",")
 	switch cmd {
 	case "seed":
 		fs.StringVar(&seedFile, "file", seedFile, "seed file")
 	case "generate":
 		fs.StringVar(&times, "times", times, "start times of the 1st and 2nd services, HH:MM,HH:MM")
-	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit", "calendar", "totp":
+	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit", "calendar", "totp", "backup":
+	case "restore":
+		fs.StringVar(&from, "backup", "", "the backup file to restore")
+		fs.StringVar(&to, "to", "", "the new database file to restore into (must not exist)")
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
 	default:
 		fmt.Fprintf(stderr, "lineup: unknown command %q\n\n%s", cmd, usage)
 		return 2
+	}
+	// A subcommand before the flags: lineup backup keygen -key FILE.
+	keygen := cmd == "backup" && len(args) > 0 && args[0] == "keygen"
+	if keygen {
+		args = args[1:]
 	}
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -166,6 +185,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdCalendar(ctx, c, fs.Args(), stdout)
 	case "totp":
 		err = cmdTOTP(ctx, c, fs.Args(), stdout)
+	case "backup":
+		err = cmdBackup(ctx, c, keygen, fs.Args(), stdout)
+	case "restore":
+		err = cmdRestore(ctx, c, from, to, fs.Args(), stdout)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "lineup %s: %v\n", cmd, err)
@@ -519,4 +542,67 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 		return err
 	}
 	return errors.Join(<-workerDone, <-schedDone)
+}
+
+// cmdBackup makes one encrypted backup (NFR-3), or with "keygen" a new
+// key file. A systemd timer runs it nightly; its exit status and the
+// backups table tell whether it worked, and a failure raises an alert.
+func cmdBackup(ctx context.Context, c config, keygen bool, args []string, out io.Writer) error {
+	if len(args) != 0 {
+		return errors.New("want no arguments but the flags, or keygen")
+	}
+	if keygen {
+		if c.KeyFile == "" {
+			return errors.New("give the new key file's path: -key or LINEUP_BACKUP_KEY_FILE")
+		}
+		if err := backup.Keygen(c.KeyFile); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "Made a new backup key, readable by you only. Keep a copy in the break-glass envelope: without it no backup can be restored.")
+		return nil
+	}
+	k, err := backup.ReadKey(c.KeyFile)
+	if err != nil {
+		return err
+	}
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	set, err := settings.Load(ctx, d)
+	if err != nil {
+		return err
+	}
+	res, err := backup.Run(ctx, d, c.BackupDir, k, set.RecordsDays, time.Now())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Backed up to %s (%d bytes, sha256 %s); deleted %d older than %d days.\n",
+		res.File, res.Bytes, res.SHA256, res.Pruned, set.RecordsDays)
+	return nil
+}
+
+// cmdRestore decrypts a backup into a new database and checks it
+// (NFR-3). It never touches the live database.
+func cmdRestore(ctx context.Context, c config, from, to string, args []string, out io.Writer) error {
+	if from == "" || to == "" || len(args) != 0 {
+		return errors.New("want -backup FILE and -to NEW.db")
+	}
+	k, err := backup.ReadKey(c.KeyFile)
+	if err != nil {
+		return err
+	}
+	r, err := backup.Restore(ctx, from, to, k)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Restored into %s: schema version %d, integrity check ok.\n", to, r.Version)
+	for _, t := range backup.RestoreTables {
+		if n, ok := r.Counts[t]; ok {
+			fmt.Fprintf(out, "  %-12s %d rows\n", t, n)
+		}
+	}
+	fmt.Fprintln(out, "To use it, stop Lineup, keep the old database aside, move this one into place, and start Lineup.")
+	return nil
 }

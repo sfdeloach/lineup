@@ -18,7 +18,7 @@ var settingsFields = []string{
 	settings.PublishDays, settings.PublishAt, settings.ReminderDays, settings.ReminderAt,
 	settings.DeadlineDays, settings.DeadlineAt,
 	"morning_1", "morning_2", settings.EveningAt, settings.MaundyAt, settings.GenerateDays,
-	settings.DigestAt, settings.AuditMonths,
+	settings.DigestAt, settings.AuditMonths, settings.RecordsDays,
 }
 
 type settingsData struct {

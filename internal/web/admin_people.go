@@ -277,7 +277,13 @@ func (s *Server) officerReactivate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := admin.ReactivateOfficer(r.Context(), s.DB, actor(r), o.ID, s.now()); err != nil {
+	err := admin.ReactivateOfficer(r.Context(), s.DB, actor(r), o.ID, s.now())
+	if errors.Is(err, officer.ErrNoEmail) { // REC-3
+		s.officerPage(w, r, http.StatusConflict, o, officerForm(o),
+			"Enter and save a new email address for "+o.Name+" first: his old contact details were deleted after he left.")
+		return
+	}
+	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -460,6 +466,11 @@ func (s *Server) staffSetActive(active bool) http.HandlerFunc {
 		if errors.Is(err, access.ErrLastAdmin) {
 			s.staffPage(w, r, http.StatusConflict, x, staffForm(x),
 				x.Name+" is the last active administrator. Make someone else an administrator first, on the Roles page.")
+			return
+		}
+		if errors.Is(err, officer.ErrNoEmail) { // REC-3
+			s.staffPage(w, r, http.StatusConflict, x, staffForm(x),
+				"Enter and save a new email address for "+x.Name+" first: the old contact details were deleted after they left.")
 			return
 		}
 		if err != nil {

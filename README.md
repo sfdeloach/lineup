@@ -281,7 +281,8 @@ The settings, pause switch and alerts are on the admin screens too.
     were raised since the last one.
   - **Settings:** when lineups publish, remind and freeze, the default
     service times, how far ahead drafts are generated, the alert email's
-    time and how long the audit log is kept, saved together and checked
+    time, how long the audit log is kept, and `records_days` (below),
+    saved together and checked
     as a whole; and the switch that pauses all outgoing messages.
     Services already generated keep their times.
   - **Audit log:** every change to people (including unavailability),
@@ -317,6 +318,61 @@ tap-to-call button.
 The database is `lineup.db` in the current directory (git-ignored). Delete
 it to start over. Run `go run ./cmd/lineup help` for commands and the
 `LINEUP_*` settings.
+
+### Records and backups
+
+`serve`'s daily sweep deletes what Lineup must not keep, after
+`records_days` (a setting, default 30, at most 30):
+
+- each service, whatever its status, `records_days` after its date, with
+  its lineup, history, links, offers, standby list, check-ins and jobs,
+  and its evening entry once no service uses it (REC-2);
+- the email and mobile of each officer or staff member deactivated
+  `records_days` ago, with his authenticator app; his name, office and
+  place in the evening rotation stay, and the audit log records the
+  deletion without the values (REC-3). Reactivating him needs a new
+  email first;
+- sent, failed and skipped messages, seen alerts and backup records
+  older than `records_days`.
+
+Only the evening rotation order is kept permanently.
+
+Backups (NFR-3) are encrypted with AES-256-GCM and a key file, using the
+standard library only:
+
+```sh
+# Once: make the key, readable by you only. Keep a copy in the
+# break-glass envelope: without it no backup can be restored.
+go run ./cmd/lineup backup keygen -key backup.local.key
+# Nightly: snapshot, check, encrypt into backups/ (git-ignored), and
+# delete local backups older than records_days.
+LINEUP_BACKUP_KEY_FILE=backup.local.key go run ./cmd/lineup backup
+# Restore into a new database and check it; the live one is untouched.
+go run ./cmd/lineup restore -key backup.local.key -backup backups/lineup-<time>.db.enc -to restored.db
+```
+
+Each run is recorded. A failed backup raises an alert; so does no
+successful backup for 26 hours, and each quarter a reminder to test a
+restore. On the server a systemd timer runs the backup, and the upload
+to S3 in a second region with a 30-day lifecycle rule is set up at
+deployment (Stage 8). A sketch, with placeholders:
+
+```ini
+# /etc/systemd/system/lineup-backup.service
+[Service]
+Type=oneshot
+User=lineup
+EnvironmentFile=/etc/lineup/env
+ExecStart=/usr/local/bin/lineup backup
+# ExecStartPost: upload the new file off-site (Stage 8).
+
+# /etc/systemd/system/lineup-backup.timer
+[Timer]
+OnCalendar=*-*-* 03:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+```
 
 ### Tests
 

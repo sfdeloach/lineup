@@ -52,6 +52,7 @@
   <h2>Alerts and records</h2>
   {{template "input" (field .Form "alert_digest_at" "Daily alert email: time of day" "time" | required | hint "Each administrator is emailed the alerts raised since the last email, if any are still open.")}}
   {{template "input" (field .Form "audit_months" "Keep the audit log for this many months" "number" | required)}}
+  {{template "input" (field .Form "records_days" "Delete lineups and departed people's contact details after this many days" "number" | required | hint "From 1 to 30. A lineup is deleted this many days after its service, with its history; a person's email and mobile this many days after he is deactivated. Sent messages, seen alerts and backups are kept no longer.")}}
 
   <button type="submit" class="button confirm">Save settings</button>
 </form>

@@ -5,6 +5,7 @@
 {{if not .New}}
 <dl class="detail">
   <div><dt>Status</dt><dd>{{if .Officer.Active}}Active{{else}}<strong>Inactive</strong>: he can't serve, stand by or claim, and receives nothing{{end}}</dd></div>
+  {{if .Officer.ContactDeleted}}<div><dt>Contact details</dt><dd>Deleted {{.Officer.ContactDeleted | stampDate}}, after he left (REC-3)</dd></div>{{end}}
   {{if .Officer.Active}}<div><dt>Roles</dt><dd>{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{if eq $r "admin"}}Administrator{{else}}{{$r}}{{end}}{{else}}Officer{{end}} · <a href="/admin/roles">Roles</a></dd></div>{{end}}
 </dl>
 {{end}}

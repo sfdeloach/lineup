@@ -13,6 +13,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/offer"
+	"github.com/sfdeloach/lineup/internal/records"
 	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/settings"
 	"github.com/sfdeloach/lineup/internal/unavail"
@@ -186,7 +187,9 @@ func joinNotes(notes []string, more string) string {
 // who served in evening services whose day has ended move to the back
 // of the rotation order (EVE-4), check-in marks from earlier days are
 // deleted (DAY-5), and unavailability that has ended is deleted (OFF-7). The fallback packet goes out if a week has passed
-// since the last one (NFR-13).
+// since the last one (NFR-13). Lineups and departed people's contact
+// details are deleted records_days on (REC-2, REC-3), and a missing
+// backup or a quarter's restore test raises an alert (NFR-3, NFR-10).
 func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 	return func(ctx context.Context, now time.Time) error {
 		if _, err := offer.Sweep(ctx, d, now); err != nil {
@@ -212,6 +215,15 @@ func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 			return err
 		}
 		if err := auth.Prune(ctx, d, now); err != nil { // ACC-9
+			return err
+		}
+		if _, err := records.Prune(ctx, d, set.RecordsDays, now); err != nil { // REC-2
+			return err
+		}
+		if _, err := records.ForgetContacts(ctx, d, set.RecordsDays, now); err != nil { // REC-3
+			return err
+		}
+		if err := backupAlerts(ctx, d, now); err != nil { // NFR-3, NFR-10
 			return err
 		}
 		today := now.In(lineup.Zone).Format(lineup.DateLayout)

@@ -603,3 +603,51 @@ func TestTOTPResetScreen(t *testing.T) {
 		t.Errorf("still signed in after resetting his own: %d", code)
 	}
 }
+
+// REC-3: once a departed person's contact details are deleted, the
+// pages say so, and he can't be reactivated until a new email is saved.
+func TestContactDetailsDeleted(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	able := f.officer(t, "Elder Able")
+	path := "/admin/officers/" + itoa(able.ID)
+	if _, err := f.d.Exec(`UPDATE officers SET active = 0 WHERE id = ?`, able.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.d.Exec(`UPDATE officers SET email = NULL, mobile = NULL,
+		contact_deleted_at = '2027-02-05T17:00:00Z' WHERE id = ?`, able.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, body := f.get(t, path)
+	contains(t, body, "Contact details", "Deleted Feb 5, 2027, after he left")
+	_, body = f.get(t, "/admin/officers?show=inactive")
+	contains(t, body, "<em>Deleted</em>")
+
+	code, _, body := f.post(t, path+"/reactivate", nil)
+	if code != http.StatusConflict {
+		t.Fatalf("reactivate without email: %d", code)
+	}
+	contains(t, body, "Enter and save a new email address for Elder Able first")
+	if f.officer(t, "Elder Able").Active {
+		t.Fatal("reactivated without an email")
+	}
+
+	ford, err := staff.ByName(ctx, f.d, "Assistant Ford")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.d.Exec(`UPDATE staff SET active = 0 WHERE id = ?`, ford.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.d.Exec(`UPDATE staff SET email = NULL, contact_deleted_at = '2027-02-05T17:00:00Z' WHERE id = ?`, ford.ID); err != nil {
+		t.Fatal(err)
+	}
+	spath := "/admin/staff/" + itoa(ford.ID)
+	_, body = f.get(t, spath)
+	contains(t, body, "Deleted Feb 5, 2027, after they left")
+	code, _, body = f.post(t, spath+"/reactivate", nil)
+	if code != http.StatusConflict {
+		t.Fatalf("staff reactivate without email: %d", code)
+	}
+	contains(t, body, "Enter and save a new email address for Assistant Ford first")
+}

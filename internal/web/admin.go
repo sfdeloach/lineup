@@ -377,6 +377,14 @@ var adminFuncs = template.FuncMap{
 	"tel":     func(m string) template.URL { return template.URL("tel:" + m) },
 	"sms":     func(m string) template.URL { return template.URL("sms:" + m) },
 	"eastern": eastern,
+	// stampDate shows a stored UTC stamp as an Eastern date: "Jan 2, 2027".
+	"stampDate": func(st string) string {
+		t, err := time.Parse("2006-01-02T15:04:05Z", st)
+		if err != nil {
+			return st
+		}
+		return t.In(lineup.Zone).Format("Jan 2, 2006")
+	},
 	// hereArgs is one man's check-in control on the day-of view.
 	"hereArgs": func(d *dayData, officerID int64, name string, here bool) hereArgs {
 		return hereArgs{CSRF: d.CSRF, Service: d.Service.ID, Officer: officerID, Name: name, Here: here, Full: d.Full}

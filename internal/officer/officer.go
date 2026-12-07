@@ -30,10 +30,17 @@ type Officer struct {
 	Active bool
 	Email  string
 	Mobile string // E.164, e.g. "+14075550101"; empty when not given
+	// When his email and mobile were deleted, months after he left
+	// (REC-3), as stored (UTC); empty otherwise. Email is then empty.
+	ContactDeleted string
 }
 
 // ErrNotFound is returned when no officer matches.
 var ErrNotFound = errors.New("officer not found")
+
+// ErrNoEmail is returned when reactivating someone whose contact
+// details were deleted (REC-3): an email must be entered first.
+var ErrNoEmail = errors.New("enter an email address before reactivating: the old one was deleted")
 
 // Check returns what's wrong with an officer's fields, by field name
 // (name, office, team, email, mobile); it is empty when all is well.
@@ -197,8 +204,24 @@ func Update(ctx context.Context, q Querier, o Officer) (Officer, error) {
 }
 
 // SetActive activates or deactivates an officer's record. Deactivating
-// him properly (OFF-3) is flow.DeactivateOfficer, which calls this.
+// him properly (OFF-3) is flow.DeactivateOfficer, which calls this. The
+// database stamps when he was deactivated, which starts the REC-3 clock,
+// and clears it when he is reactivated. Reactivating him once his
+// contact details are deleted needs an email first (ErrNoEmail).
 func SetActive(ctx context.Context, q Querier, id int64, active bool) error {
+	if active {
+		var noEmail bool
+		err := q.QueryRowContext(ctx, `SELECT email IS NULL FROM officers WHERE id = ?`, id).Scan(&noEmail)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if noEmail {
+			return ErrNoEmail
+		}
+	}
 	res, err := q.ExecContext(ctx, `UPDATE officers SET active = ? WHERE id = ?`, active, id)
 	if err != nil {
 		return err
@@ -226,7 +249,8 @@ func SetMobile(ctx context.Context, q Querier, id int64, mobile string) error {
 	return nil
 }
 
-const selectCols = `SELECT id, name, office, coalesce(team, ''), active, email, coalesce(mobile, '') FROM officers`
+const selectCols = `SELECT id, name, office, coalesce(team, ''), active, coalesce(email, ''), coalesce(mobile, ''),
+	coalesce(contact_deleted_at, '') FROM officers`
 
 // Get returns one officer by ID.
 func Get(ctx context.Context, q Querier, id int64) (Officer, error) {
@@ -261,7 +285,7 @@ type scanner interface{ Scan(...any) error }
 func scan(s scanner) (Officer, error) {
 	var o Officer
 	var office string
-	err := s.Scan(&o.ID, &o.Name, &office, &o.Team, &o.Active, &o.Email, &o.Mobile)
+	err := s.Scan(&o.ID, &o.Name, &office, &o.Team, &o.Active, &o.Email, &o.Mobile, &o.ContactDeleted)
 	o.Office = Office(office)
 	return o, err
 }

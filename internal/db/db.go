@@ -187,3 +187,17 @@ func apply(ctx context.Context, d *sql.DB, m migration) error {
 	}
 	return tx.Commit()
 }
+
+// Latest is the version of the newest embedded migration: the schema
+// this build expects. A restored backup (NFR-3) may be older, and is
+// migrated when opened, but never newer.
+func Latest() (int, error) {
+	ms, err := loadMigrations()
+	if err != nil {
+		return 0, err
+	}
+	if len(ms) == 0 {
+		return 0, nil
+	}
+	return ms[len(ms)-1].version, nil
+}

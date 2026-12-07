@@ -18,6 +18,7 @@ func settingsForm(over map[string]string) url.Values {
 		"deadline_days": {"2"}, "deadline_at": {"17:00"}, "morning_1": {"09:30"}, "morning_2": {"11:00"},
 		"evening_at": {"18:00"}, "maundy_at": {"19:00"}, "generate_days": {"14"}, "alert_digest_at": {"07:00"},
 		"audit_months": {"12"},
+		"records_days": {"30"},
 	}
 	for k, x := range over {
 		v.Set(k, x)

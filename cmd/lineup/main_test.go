@@ -10,6 +10,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -561,5 +562,54 @@ func TestCLITOTPReset(t *testing.T) {
 	}
 	if code, out := cli(t, "totp", "-db", dbPath); code != 1 || !strings.Contains(out, "want: reset EMAIL") {
 		t.Errorf("no args: %d %s", code, out)
+	}
+}
+
+// NFR-3: keygen once, back up, restore into a new file; restore refuses
+// an existing file, and backup refuses a missing key.
+func TestCLIBackupRestore(t *testing.T) {
+	t.Setenv("LINEUP_BACKUP_KEY_FILE", "")
+	t.Setenv("LINEUP_BACKUP_DIR", "")
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "lineup.db")
+	keyPath := filepath.Join(dir, "backup.key")
+	backups := filepath.Join(dir, "backups")
+	seedFile, _ := filepath.Abs("../../testdata/seed.json")
+	if code, out := cli(t, "seed", "-db", dbPath, "-file", seedFile); code != 0 {
+		t.Fatalf("seed: %d %q", code, out)
+	}
+
+	if code, out := cli(t, "backup", "-db", dbPath, "-dir", backups); code != 1 || !strings.Contains(out, "no key file given") {
+		t.Errorf("backup without a key: %d %q", code, out)
+	}
+	if code, out := cli(t, "backup", "keygen", "-key", keyPath); code != 0 || !strings.Contains(out, "break-glass envelope") {
+		t.Fatalf("keygen: %d %q", code, out)
+	}
+	if code, _ := cli(t, "backup", "keygen", "-key", keyPath); code != 1 {
+		t.Error("keygen replaced the key")
+	}
+	code, out := cli(t, "backup", "-db", dbPath, "-dir", backups, "-key", keyPath)
+	if code != 0 || !strings.Contains(out, "Backed up to lineup-") || !strings.Contains(out, "older than 30 days") {
+		t.Fatalf("backup: %d %q", code, out)
+	}
+	es, _ := os.ReadDir(backups)
+	if len(es) != 1 {
+		t.Fatalf("backup directory holds %d files", len(es))
+	}
+	file := filepath.Join(backups, es[0].Name())
+
+	to := filepath.Join(dir, "restored.db")
+	code, out = cli(t, "restore", "-key", keyPath, "-backup", file, "-to", to)
+	if code != 0 || !strings.Contains(out, "integrity check ok") || !regexp.MustCompile(`officers\s+\d+ rows`).MatchString(out) {
+		t.Fatalf("restore: %d %q", code, out)
+	}
+	if code, out := cli(t, "restore", "-key", keyPath, "-backup", file, "-to", to); code != 1 || !strings.Contains(out, "exists") {
+		t.Errorf("restore over a file: %d %q", code, out)
+	}
+	if code, out := cli(t, "restore", "-key", keyPath, "-backup", file); code != 1 || !strings.Contains(out, "want -backup") {
+		t.Errorf("restore without -to: %d %q", code, out)
+	}
+	if _, out := cli(t, "help"); !strings.Contains(out, "LINEUP_BACKUP_KEY_FILE") || !strings.Contains(out, "restore") {
+		t.Error("usage doesn't describe backups")
 	}
 }

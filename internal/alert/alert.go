@@ -25,6 +25,13 @@ const (
 	SendFailed = "send-failed"
 	// Packet: the fallback packet has nowhere to go (NFR-13).
 	Packet = "packet"
+	// Backups (NFR-3, NFR-10): a nightly backup failed, none has been
+	// made for over a day, or a quarter's restore test is due. The
+	// restore reminder's key names its quarter, so it is never pruned
+	// (records.Prune).
+	BackupFailed = "backup-failed"
+	BackupMissed = "backup-missed"
+	RestoreDue   = "restore-due"
 )
 
 const stamp = "2006-01-02T15:04:05Z"
@@ -72,6 +79,12 @@ func KindName(kind string) string {
 		return "Messages not sent"
 	case Packet:
 		return "Fallback packet"
+	case BackupFailed:
+		return "Backups that failed"
+	case BackupMissed:
+		return "Backups not made"
+	case RestoreDue:
+		return "Restore tests due"
 	case "officer-deactivated":
 		return "Officers deactivated"
 	}

@@ -22,6 +22,8 @@ type Staff struct {
 	Name   string
 	Active bool
 	Email  string
+	// When the email was deleted after leaving (REC-3); empty otherwise.
+	ContactDeleted string
 }
 
 // ErrNotFound is returned when no staff member matches.
@@ -104,8 +106,23 @@ func Update(ctx context.Context, q Querier, s Staff) (Staff, error) {
 }
 
 // SetActive activates or deactivates a staff member. The database
-// refuses to deactivate the last active administrator (ACC-3).
+// refuses to deactivate the last active administrator (ACC-3), stamps
+// when he was deactivated (REC-3) and clears it on reactivating, which
+// needs an email first once his was deleted (officer.ErrNoEmail).
 func SetActive(ctx context.Context, q Querier, id int64, active bool) error {
+	if active {
+		var noEmail bool
+		err := q.QueryRowContext(ctx, `SELECT email IS NULL FROM staff WHERE id = ?`, id).Scan(&noEmail)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if noEmail {
+			return officer.ErrNoEmail
+		}
+	}
 	res, err := q.ExecContext(ctx, `UPDATE staff SET active = ? WHERE id = ?`, active, id)
 	if err != nil {
 		return err
@@ -116,7 +133,7 @@ func SetActive(ctx context.Context, q Querier, id int64, active bool) error {
 	return nil
 }
 
-const selectCols = `SELECT id, name, active, email FROM staff`
+const selectCols = `SELECT id, name, active, coalesce(email, ''), coalesce(contact_deleted_at, '') FROM staff`
 
 // Get returns one staff member by ID.
 func Get(ctx context.Context, q Querier, id int64) (Staff, error) {
@@ -148,7 +165,7 @@ func List(ctx context.Context, q Querier) ([]Staff, error) {
 
 func scan(r interface{ Scan(...any) error }) (Staff, error) {
 	var s Staff
-	err := r.Scan(&s.ID, &s.Name, &s.Active, &s.Email)
+	err := r.Scan(&s.ID, &s.Name, &s.Active, &s.Email, &s.ContactDeleted)
 	return s, err
 }
 

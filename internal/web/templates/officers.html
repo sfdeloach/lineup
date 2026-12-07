@@ -20,7 +20,7 @@
       <th scope="row" data-label="Name"><a href="/admin/officers/{{.ID}}">{{.Name}}</a></th>
       <td data-label="Office">{{$.OfficeName .Office}}</td>
       <td data-label="Team">{{if .Team}}Team {{.Team}}{{else}}—{{end}}</td>
-      <td data-label="Email">{{.Email}}</td>
+      <td data-label="Email">{{if .ContactDeleted}}<em>Deleted</em>{{else}}{{.Email}}{{end}}</td>
       <td data-label="Mobile">{{if .Mobile}}<a href="{{tel .Mobile}}">{{phone .Mobile}}</a>{{else}}—{{end}}</td>
       <td data-label="Status">{{if .Active}}Active{{else}}<strong>Inactive</strong>{{end}}</td>
     </tr>

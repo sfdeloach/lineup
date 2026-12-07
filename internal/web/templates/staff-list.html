@@ -11,7 +11,7 @@
   {{range .Staff}}
     <tr>
       <th scope="row" data-label="Name"><a href="/admin/staff/{{.ID}}">{{.Name}}</a></th>
-      <td data-label="Email">{{.Email}}</td>
+      <td data-label="Email">{{if .ContactDeleted}}<em>Deleted</em>{{else}}{{.Email}}{{end}}</td>
       <td data-label="Roles">{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{if eq $r "admin"}}Administrator{{else if eq $r "viewer"}}Viewer{{end}}{{else}}—{{end}}</td>
       <td data-label="Status">{{if .Active}}Active{{else}}<strong>Inactive</strong>{{end}}</td>
     </tr>

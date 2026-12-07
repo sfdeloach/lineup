@@ -107,3 +107,30 @@ func TestUpdate(t *testing.T) {
 		t.Errorf("officer's email: err = %v", err)
 	}
 }
+
+// REC-3: staff are stamped when deactivated, and can't be reactivated
+// once their email is deleted until a new one is entered.
+func TestDeactivatedStamp(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	s, err := staff.Create(ctx, d, staff.Staff{Name: "Assistant Quinn", Active: true, Email: "assistant.quinn@example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := staff.SetActive(ctx, d, s.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	var stamped bool
+	if err := d.QueryRow(`SELECT deactivated_at IS NOT NULL FROM staff WHERE id = ?`, s.ID).Scan(&stamped); err != nil || !stamped {
+		t.Fatalf("deactivated_at stamped = %v, %v", stamped, err)
+	}
+	if _, err := d.Exec(`UPDATE staff SET email = NULL, contact_deleted_at = '2027-01-01T00:00:00Z' WHERE id = ?`, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := staff.Get(ctx, d, s.ID); err != nil || got.Email != "" || got.ContactDeleted == "" {
+		t.Errorf("after deletion: %+v, %v", got, err)
+	}
+	if err := staff.SetActive(ctx, d, s.ID, true); !errors.Is(err, officer.ErrNoEmail) {
+		t.Fatalf("reactivate without email: err = %v, want officer.ErrNoEmail", err)
+	}
+}

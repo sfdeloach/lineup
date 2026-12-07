@@ -41,6 +41,7 @@ const (
 	EveningAt    = "evening_at"      // the rule's evening service time
 	MaundyAt     = "maundy_at"       // the rule's Maundy Thursday service time
 	DigestAt     = "alert_digest_at" // local time of day each administrator is emailed new alerts (NFR-10)
+	RecordsDays  = "records_days"    // days lineups and departed people's contact details are kept (REC-2, REC-3)
 )
 
 // defaults, per SPEC §5: publish 9:00 am on day −10, reminder 9:00 am on
@@ -59,6 +60,7 @@ var defaults = map[string]string{
 	EveningAt:    "18:00",
 	MaundyAt:     "19:00",
 	DigestAt:     "07:00",
+	RecordsDays:  "30",
 }
 
 // Help describes each key, for the CLI.
@@ -76,6 +78,7 @@ var Help = map[string]string{
 	EveningAt:    "start time of the evening service by the calendar rule (HH:MM, Eastern)",
 	MaundyAt:     "start time of the Maundy Thursday service by the calendar rule (HH:MM, Eastern)",
 	DigestAt:     "time of day (HH:MM, Eastern) each administrator is emailed alerts raised since the last email",
+	RecordsDays:  "days after the service a lineup is deleted, and after leaving a person's contact details are; also how long finished messages, seen alerts and backups are kept (1 to 30)",
 }
 
 var (
@@ -129,6 +132,7 @@ type Settings struct {
 	Schedule
 	Paused       bool
 	AuditMonths  int
+	RecordsDays  int // REC-2, REC-3, NFR-3: at most 30
 	GenerateDays int
 	Calendar     calendar.Defaults // the rule's start times
 	DigestAt     Clock             // when the daily alert email goes (NFR-10)
@@ -224,6 +228,11 @@ func parse(m map[string]string) (Settings, error) {
 		return s, problem(AuditMonths, "Enter a whole number of months, from 1 to 120.")
 	}
 	s.AuditMonths = n
+	n, e = strconv.Atoi(m[RecordsDays])
+	if e != nil || n < 1 || n > 30 {
+		return s, problem(RecordsDays, "Enter a whole number of days, from 1 to 30.")
+	}
+	s.RecordsDays = n
 
 	s.GenerateDays = days(GenerateDays)
 	mt := strings.Split(m[MorningTimes], ",")

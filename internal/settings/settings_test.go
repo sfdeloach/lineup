@@ -38,8 +38,8 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(es) != 13 {
-		t.Errorf("List has %d entries, want 13", len(es))
+	if len(es) != 14 {
+		t.Errorf("List has %d entries, want 14", len(es))
 	}
 	for _, e := range es {
 		if !e.Default {
@@ -126,6 +126,8 @@ func TestSet(t *testing.T) {
 		{settings.Paused, "yes"},
 		{settings.AuditMonths, "0"},
 		{settings.AuditMonths, "121"},
+		{settings.RecordsDays, "0"},
+		{settings.RecordsDays, "31"}, // REC-2, REC-3: never more than 30
 	}
 	for _, b := range bad {
 		err := settings.Set(ctx, d, b.key, b.value, "staff:1")
@@ -198,6 +200,9 @@ func TestDue(t *testing.T) {
 func TestSetAudited(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
+	if s := settings.Default(); s.RecordsDays != 30 {
+		t.Errorf("default records_days = %d, want 30", s.RecordsDays)
+	}
 	if s := settings.Default(); s.AuditMonths != 12 {
 		t.Errorf("default audit_months = %d, want 12", s.AuditMonths)
 	}
