@@ -30,6 +30,12 @@ This is the overall plan Lineup follows, from describing the problem to handing 
   3. The lineup pages and claiming without an offer (stage7-03): signed-in pages listing every published lineup that hasn't started and showing each one, names only, for officers, pastors, viewers and administrators (a deacon sees evening services only under ACC-2); Claim beside each open morning position for an eligible officer, behind one confirming page (CRC-9); standby volunteering and withdrawing with one button; links from My page and from the assignment, standby invitation and viewers' emails. Confirming and releasing stay with the emailed links.
   4. Records and backups (stage7-04): the daily sweep deletes lineups `records_days` (default 30, at most 30) after the service (REC-2) and a deactivated person's contact details `records_days` after deactivation (REC-3); `lineup backup` makes a nightly encrypted snapshot (AES-256-GCM, key file) and `lineup restore` restores one into a new database (NFR-3); the off-site upload and its lifecycle rule wait for deployment (Stage 8).
 
+  Remaining, about four sessions (estimated 2026-12-06), plus the CRC-2 stopwatch test on three officers' phones:
+  - the outside heartbeat for scheduled jobs and the nightly backup (NFR-10), and logging: what is logged, never contact details, kept 30 days or less;
+  - bounce and complaint reports from SES fed into the failed-message alert (NOT-9);
+  - secrets on the server (the backup key, the env file, TOTP secrets encrypted at rest) and updates (`govulncheck`, Dependabot);
+  - importing the officer list before real data goes in (OFF-10).
+
 - **Stage 8** (running it long term and handoff): not started. The runbook (NFR-11) is written against the real admin screens.
 
 ## 1. Describe the current process (problem only, no solutions yet)
