@@ -166,7 +166,8 @@ func (s *Server) message(w http.ResponseWriter, status int, d messageData) {
 }
 
 func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) {
-	s.log().Error("request failed", "path", r.URL.Path, "err", err)
+	// The route, not the path: a path can hold a link's token.
+	s.log().Error("request failed", "route", r.Pattern, "err", err)
 	s.message(w, http.StatusInternalServerError, messageData{
 		Heading: "Something went wrong",
 		Body:    "Please try again in a few minutes. If it keeps happening, reply to the email you received.",

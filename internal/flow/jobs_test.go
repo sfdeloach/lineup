@@ -214,7 +214,7 @@ func TestSweepPrunesAudit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := flow.Sweep(d)(ctx, now); err != nil {
+	if err := flow.Sweep(d, nil)(ctx, now); err != nil {
 		t.Fatal(err)
 	}
 	if es, _ := audit.List(ctx, d, 10); len(es) != 2 {
@@ -223,7 +223,7 @@ func TestSweepPrunesAudit(t *testing.T) {
 	if err := settings.Set(ctx, d, settings.AuditMonths, "6", "cli"); err != nil {
 		t.Fatal(err)
 	}
-	if err := flow.Sweep(d)(ctx, now); err != nil {
+	if err := flow.Sweep(d, nil)(ctx, now); err != nil {
 		t.Fatal(err)
 	}
 	es, _ := audit.List(ctx, d, 10)

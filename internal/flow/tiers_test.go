@@ -48,7 +48,7 @@ func TestReleaseThroughTiersToClaim(t *testing.T) {
 	tick := func(at time.Time) {
 		t.Helper()
 		s := &scheduler.Scheduler{DB: f.d, Runs: flow.Jobs(), Now: func() time.Time { return at },
-			Log: slog.New(slog.DiscardHandler), Sweep: flow.Sweep(f.d)}
+			Log: slog.New(slog.DiscardHandler), Sweep: flow.Sweep(f.d, nil)}
 		if _, err := s.Tick(ctx); err != nil {
 			t.Fatal(err)
 		}

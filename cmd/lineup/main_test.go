@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base32"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/db"
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/lineup"
+	"github.com/sfdeloach/lineup/internal/logging"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/scheduler"
@@ -258,6 +260,104 @@ func signIn(t *testing.T, base string, w *outbox.Worker, rec *recorder, email st
 	return func(u string) (int, string) { return do(c.Get(u)) }
 }
 
+// rejecting fails every send to one address with a mail server's error
+// that quotes it, as real ones do.
+type rejecting struct {
+	recorder
+	addr string
+}
+
+func (r *rejecting) Send(ctx context.Context, m outbox.Message) (string, error) {
+	if m.To.Address == r.addr {
+		return "", fmt.Errorf("smtp: 550 5.1.1 <%s>: Recipient address rejected", m.To.Address)
+	}
+	return r.recorder.Send(ctx, m)
+}
+
+// Logs hold no addresses, numbers or tokens (ACC-7, REC-3): a sign-in,
+// sends that succeed and one that fails quoting the address, a sweep
+// that deletes, and a request that fails on a link's route, all through
+// serve's logger.
+func TestLogHygiene(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "lineup.db")
+	seedFile, _ := filepath.Abs("../../testdata/seed.json")
+	if code, out := cli(t, "seed", "-db", dbPath, "-file", seedFile); code != 0 {
+		t.Fatalf("seed: %s", out)
+	}
+	if code, out := cli(t, "generate", "-db", dbPath, "2027-01-03"); code != 0 {
+		t.Fatalf("generate: %s", out)
+	}
+	if code, out := cli(t, "publish", "-db", dbPath, "2027-01-03"); code != 0 {
+		t.Fatalf("publish: %s", out)
+	}
+	d, err := db.OpenMigrated(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	buf := &syncBuffer{}
+	log := logging.New(buf)
+	srv := httptest.NewServer((&web.Server{DB: d, Log: log}).Handler())
+	defer srv.Close()
+	rec := &rejecting{addr: "elder.able@example.org"}
+	w := &outbox.Worker{DB: d, Renderer: notice.Composer{BaseURL: srv.URL},
+		Senders: map[string]outbox.Sender{outbox.Email: rec}, Log: log, MaxAttempts: 1}
+	if st, err := w.RunOnce(ctx); err != nil || st.Failed != 2 || st.Sent == 0 {
+		t.Fatalf("deliver: %+v %v", st, err)
+	}
+	// A real token, which must not reach the log either.
+	ms := rec.to("deacon.baker@example.org")
+	if len(ms) == 0 {
+		t.Fatal("no email for Deacon Baker")
+	}
+	token := linkRE.FindString(ms[0].Text)
+	if token == "" {
+		t.Fatalf("no link in:\n%s", ms[0].Text)
+	}
+	token = token[len(token)-22:]
+	if resp, err := http.Get(srv.URL + "/a/" + token); err == nil {
+		resp.Body.Close()
+	}
+	signIn(t, srv.URL, w, &rec.recorder, "admin.avery@example.org")
+
+	if _, err := d.Exec(`UPDATE services SET date = '2020-01-05'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := flow.Sweep(d, log)(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	d.Close() // every request now fails
+	resp, err := http.Get(srv.URL + "/a/AbCdEfGhIjKlMnOpQrStUv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Errorf("request on a closed database: status %d", resp.StatusCode)
+	}
+
+	out := buf.String()
+	for _, want := range []string{"outbox: sent", "outbox: send failed", "signed in", `route="GET /a/{token}"`, `msg="sweep: records deleted" services=2`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log lacks %q", want)
+		}
+	}
+	bad := []string{"@", "AbCdEfGh", "+1407", "555-01", "elder.able", "Elder Able", token}
+	for _, b := range bad {
+		if strings.Contains(out, b) {
+			t.Errorf("log holds %q", b)
+		}
+	}
+	if regexp.MustCompile(`\d{10}`).MatchString(out) {
+		t.Error("log holds a long number")
+	}
+	if t.Failed() {
+		t.Logf("log:\n%s", out)
+	}
+}
+
 func TestCLIErrors(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "lineup.db")
 	seedFile, _ := filepath.Abs("../../testdata/seed.json")
@@ -472,6 +572,7 @@ func TestCLISettings(t *testing.T) {
 
 // serve starts, answers, and shuts down cleanly when cancelled.
 func TestServeStartsAndStops(t *testing.T) {
+	t.Setenv(envHeartbeat, "")
 	dbPath := filepath.Join(t.TempDir(), "lineup.db")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int)
@@ -504,6 +605,65 @@ func TestServeStartsAndStops(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("serve did not stop")
 	}
+	for _, want := range []string{"heartbeat off: LINEUP_HEARTBEAT_URL is not set", "lineup stopped"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("log lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// NFR-10: serve pings the jobs heartbeat after a good tick, and never
+// logs its URL.
+func TestServePingsHeartbeat(t *testing.T) {
+	p := &pings{}
+	hb := httptest.NewServer(p)
+	defer hb.Close()
+	t.Setenv(envHeartbeat, hb.URL+pingPath)
+	dbPath := filepath.Join(t.TempDir(), "lineup.db")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int)
+	out := &syncBuffer{}
+	go func() {
+		done <- run(ctx, []string{"serve", "-db", dbPath, "-addr", "127.0.0.1:18090", "-smtp", "127.0.0.1:1"}, out, out)
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for len(p.got()) == 0 {
+		if time.Now().After(deadline) {
+			cancel()
+			<-done
+			t.Fatalf("no heartbeat ping:\n%s", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if code := <-done; code != 0 {
+		t.Errorf("serve exit %d:\n%s", code, out.String())
+	}
+	if got := p.got(); len(got) != 1 || got[0] != pingPath {
+		t.Errorf("pings %v, want one to %s", got, pingPath)
+	}
+	log := out.String()
+	if !strings.Contains(log, "heartbeat on") || strings.Contains(log, "secret") || strings.Contains(log, "/ping/") {
+		t.Errorf("log:\n%s", log)
+	}
+}
+
+// syncBuffer is a bytes.Buffer safe for serve's goroutines.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
 
 // CAL-1, CAL-4: lineup calendar lists a year's dates as they stand,
@@ -570,6 +730,7 @@ func TestCLITOTPReset(t *testing.T) {
 func TestCLIBackupRestore(t *testing.T) {
 	t.Setenv("LINEUP_BACKUP_KEY_FILE", "")
 	t.Setenv("LINEUP_BACKUP_DIR", "")
+	t.Setenv(envBackupHeartbeat, "")
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "lineup.db")
 	keyPath := filepath.Join(dir, "backup.key")
@@ -592,6 +753,9 @@ func TestCLIBackupRestore(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Backed up to lineup-") || !strings.Contains(out, "older than 30 days") {
 		t.Fatalf("backup: %d %q", code, out)
 	}
+	if !strings.Contains(out, "nothing pinged") {
+		t.Errorf("backup with no heartbeat URL doesn't say so: %q", out)
+	}
 	es, _ := os.ReadDir(backups)
 	if len(es) != 1 {
 		t.Fatalf("backup directory holds %d files", len(es))
@@ -611,5 +775,94 @@ func TestCLIBackupRestore(t *testing.T) {
 	}
 	if _, out := cli(t, "help"); !strings.Contains(out, "LINEUP_BACKUP_KEY_FILE") || !strings.Contains(out, "restore") {
 		t.Error("usage doesn't describe backups")
+	}
+}
+
+// pings is a stand-in for the outside heartbeat service (NFR-10).
+type pings struct {
+	mu    sync.Mutex
+	paths []string
+}
+
+func (p *pings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	p.paths = append(p.paths, r.URL.Path)
+	p.mu.Unlock()
+}
+
+func (p *pings) got() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.paths...)
+}
+
+// The secret part of the test ping URLs, which must never be printed.
+const pingPath = "/ping/7c1d-secret"
+
+// NFR-10: lineup backup pings its heartbeat when done and /fail when it
+// fails; a ping that fails changes nothing but a warning, and never
+// prints the URL.
+func TestCLIBackupHeartbeat(t *testing.T) {
+	t.Setenv("LINEUP_BACKUP_DIR", "")
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "lineup.db")
+	keyPath := filepath.Join(dir, "backup.key")
+	t.Setenv("LINEUP_BACKUP_KEY_FILE", keyPath)
+	backups := filepath.Join(dir, "backups")
+	if code, out := cli(t, "backup", "keygen"); code != 0 {
+		t.Fatalf("keygen: %d %q", code, out)
+	}
+	p := &pings{}
+	srv := httptest.NewServer(p)
+	defer srv.Close()
+	t.Setenv(envBackupHeartbeat, srv.URL+pingPath)
+
+	code, out := cli(t, "backup", "-db", dbPath, "-dir", backups)
+	if code != 0 || !strings.Contains(out, "Pinged the backup heartbeat.") {
+		t.Fatalf("backup: %d %q", code, out)
+	}
+	if got := p.got(); len(got) != 1 || got[0] != pingPath {
+		t.Errorf("pings after a good backup: %v", got)
+	}
+
+	// A failed backup (the backup directory is a file) pings /fail and
+	// keeps its exit status and error.
+	notDir := filepath.Join(dir, "not-a-dir")
+	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out = cli(t, "backup", "-db", dbPath, "-dir", notDir)
+	if code != 1 || !strings.Contains(out, "lineup backup:") || !strings.Contains(out, "backup failed") {
+		t.Errorf("failed backup: %d %q", code, out)
+	}
+	// So does a backup that can't even read its key.
+	if code, _ := cli(t, "backup", "-db", dbPath, "-dir", backups, "-key", filepath.Join(dir, "missing.key")); code != 1 {
+		t.Errorf("backup with a missing key: exit %d", code)
+	}
+	if got := p.got(); len(got) != 3 || got[1] != pingPath+"/fail" || got[2] != pingPath+"/fail" {
+		t.Errorf("pings after failed backups: %v", got)
+	}
+
+	// The service is down: the backup still succeeds, with a warning
+	// that doesn't hold the URL.
+	srv.Close()
+	code, out = cli(t, "backup", "-db", dbPath, "-dir", filepath.Join(dir, "backups2")) // not the same second's name
+	if code != 0 || !strings.Contains(out, "Backed up to") || !strings.Contains(out, "heartbeat ping failed") {
+		t.Errorf("backup with the heartbeat down: %d %q", code, out)
+	}
+	if strings.Contains(out, "secret") || strings.Contains(out, "/ping/") {
+		t.Errorf("output holds the ping URL: %q", out)
+	}
+	d, err := db.OpenMigrated(context.Background(), dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var ok, failed int
+	if err := d.QueryRow(`SELECT count(*) FILTER (WHERE status = 'ok'), count(*) FILTER (WHERE status <> 'ok') FROM backups`).Scan(&ok, &failed); err != nil {
+		t.Fatal(err)
+	}
+	if ok != 2 || failed != 1 {
+		t.Errorf("backups table: %d ok, %d failed; want 2 and 1", ok, failed)
 	}
 }

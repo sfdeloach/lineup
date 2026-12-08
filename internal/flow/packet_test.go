@@ -20,7 +20,7 @@ import (
 
 func (f fx) sweep(t *testing.T, at time.Time) {
 	t.Helper()
-	if err := flow.Sweep(f.d)(context.Background(), at); err != nil {
+	if err := flow.Sweep(f.d, nil)(context.Background(), at); err != nil {
 		t.Fatal(err)
 	}
 }

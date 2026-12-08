@@ -16,7 +16,7 @@ import (
 
 func sweepAt(t *testing.T, d *sql.DB, at time.Time) {
 	t.Helper()
-	if err := flow.Sweep(d)(context.Background(), at); err != nil {
+	if err := flow.Sweep(d, nil)(context.Background(), at); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -135,6 +135,7 @@ func (s *Server) signinRequest(w http.ResponseWriter, r *http.Request) {
 	d := &signinData{Page: s.page(r, "Sign in", ""), Next: auth.SafeNext(f.Get("next"))}
 	d.Form = f
 	if !s.signinLimiter.allow(s.clientIP(r), s.now()) {
+		s.log().Warn("sign-in requests limited", "scope", "connection") // no IP in the log
 		d.Problem = "There have been too many sign-in requests from this connection. Wait 15 minutes, then try again."
 		s.renderAdmin(w, r, http.StatusTooManyRequests, "signin", d)
 		return

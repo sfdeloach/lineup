@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -190,17 +191,32 @@ func joinNotes(notes []string, more string) string {
 // since the last one (NFR-13). Lineups and departed people's contact
 // details are deleted records_days on (REC-2, REC-3), and a missing
 // backup or a quarter's restore test raises an alert (NFR-3, NFR-10).
-func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
+//
+// Whatever it moves on or deletes is logged as counts, only when there
+// is something to count, so the minute-by-minute sweep stays quiet.
+// log may be nil.
+func Sweep(d *sql.DB, log *slog.Logger) func(ctx context.Context, now time.Time) error {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	return func(ctx context.Context, now time.Time) error {
-		if _, err := offer.Sweep(ctx, d, now); err != nil {
+		st, err := offer.Sweep(ctx, d, now)
+		if err != nil {
 			return err
+		}
+		if st.Moved+st.Closed > 0 {
+			log.Info("sweep: offers", "moved", st.Moved, "closed", st.Closed)
 		}
 		set, err := settings.Load(ctx, d)
 		if err != nil {
 			return err
 		}
-		if _, err := audit.Prune(ctx, d, set.AuditMonths, now); err != nil {
+		n, err := audit.Prune(ctx, d, set.AuditMonths, now)
+		if err != nil {
 			return err
+		}
+		if n > 0 {
+			log.Info("sweep: audit entries deleted", "count", n, "months", set.AuditMonths)
 		}
 		if err := eveningSweep(ctx, d, now); err != nil {
 			return err
@@ -217,21 +233,40 @@ func Sweep(d *sql.DB) func(ctx context.Context, now time.Time) error {
 		if err := auth.Prune(ctx, d, now); err != nil { // ACC-9
 			return err
 		}
-		if _, err := records.Prune(ctx, d, set.RecordsDays, now); err != nil { // REC-2
+		p, err := records.Prune(ctx, d, set.RecordsDays, now) // REC-2
+		if err != nil {
 			return err
 		}
-		if _, err := records.ForgetContacts(ctx, d, set.RecordsDays, now); err != nil { // REC-3
+		if p != (records.Pruned{}) {
+			log.Info("sweep: records deleted", "services", p.Services, "evenings", p.Evenings,
+				"messages", p.Messages, "alerts", p.Alerts, "backups", p.Backups, "days", set.RecordsDays)
+		}
+		f, err := records.ForgetContacts(ctx, d, set.RecordsDays, now) // REC-3
+		if err != nil {
 			return err
+		}
+		if f > 0 {
+			log.Info("sweep: departed people's contact details deleted", "count", f, "days", set.RecordsDays)
 		}
 		if err := backupAlerts(ctx, d, now); err != nil { // NFR-3, NFR-10
 			return err
 		}
 		today := now.In(lineup.Zone).Format(lineup.DateLayout)
 		// After eveningSweep, which counts the evening marks (DAY-5).
-		if _, err := checkin.Prune(ctx, d, today); err != nil {
+		c, err := checkin.Prune(ctx, d, today)
+		if err != nil {
 			return err
 		}
-		_, err = unavail.Prune(ctx, d, today)
-		return err
+		if c > 0 {
+			log.Info("sweep: check-in marks deleted", "count", c)
+		}
+		u, err := unavail.Prune(ctx, d, today)
+		if err != nil {
+			return err
+		}
+		if u > 0 {
+			log.Info("sweep: ended unavailability deleted", "count", u)
+		}
+		return nil
 	}
 }

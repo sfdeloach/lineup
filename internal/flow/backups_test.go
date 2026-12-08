@@ -17,7 +17,7 @@ import (
 func TestBackupAlerts(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.Seeded(t)
-	sweep := flow.Sweep(d)
+	sweep := flow.Sweep(d, nil)
 	kinds := func() map[string]int {
 		t.Helper()
 		as, err := alert.Open(ctx, d)
@@ -87,7 +87,7 @@ func TestSweepRecords(t *testing.T) {
 		VALUES ('2027-01-03', 'morning', 1, 'A', 'cancelled', '09:30')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := flow.Sweep(d)(ctx, time.Date(2027, 2, 5, 12, 0, 0, 0, time.UTC)); err != nil {
+	if err := flow.Sweep(d, nil)(ctx, time.Date(2027, 2, 5, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	var services, emails int

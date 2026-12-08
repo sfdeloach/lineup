@@ -486,3 +486,54 @@ func TestTickIsIdempotent(t *testing.T) {
 		t.Error("repeat ticks ran jobs")
 	}
 }
+
+// Loop calls OK after each tick that succeeds and never after one that
+// fails, so the outside heartbeat stops when the scheduler is stuck
+// (NFR-10).
+func TestLoopCallsOKOnlyAfterGoodTicks(t *testing.T) {
+	d := dbtest.Seeded(t)
+	var mu sync.Mutex
+	var oks int
+	var failing = true
+	ticks := make(chan struct{}, 100)
+	s := &scheduler.Scheduler{DB: d, Log: quiet,
+		Prepare: func(ctx context.Context, now time.Time) error {
+			mu.Lock()
+			defer mu.Unlock()
+			defer func() { ticks <- struct{}{} }()
+			if failing {
+				return errors.New("stuck")
+			}
+			return nil
+		},
+		OK: func(ctx context.Context, now time.Time) {
+			mu.Lock()
+			oks++
+			mu.Unlock()
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Loop(ctx, 10*time.Millisecond) }()
+	for range 3 {
+		<-ticks
+	}
+	mu.Lock()
+	if oks != 0 {
+		t.Errorf("OK called %d times after failed ticks", oks)
+	}
+	failing = false
+	mu.Unlock()
+	for range 3 {
+		<-ticks
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if oks < 2 {
+		t.Errorf("OK called %d times after good ticks, want at least 2", oks)
+	}
+}

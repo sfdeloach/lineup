@@ -135,6 +135,7 @@ func (w *Worker) one(ctx context.Context, st *Stats) (done bool, err error) {
 	}
 	if err == nil {
 		st.Sent++
+		w.log().Info("outbox: sent", "id", it.ID, "kind", it.Kind)
 		_, err = w.DB.ExecContext(ctx, `
 			UPDATE outbox SET status = 'sent', provider_message_id = ?, sent_at = ?, last_error = NULL
 			WHERE id = ?`, id, w.now().UTC().Format(stamp), it.ID)

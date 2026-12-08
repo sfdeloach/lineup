@@ -212,7 +212,7 @@ func TestSweepPrunesEndedUnavailability(t *testing.T) {
 	ctx := context.Background()
 	f := newFx(t)
 	f.unavailable(t, "Elder Able", unavail.Entry{From: "2027-01-03", To: "2027-01-03", Evening: true}, now)
-	sweep := flow.Sweep(f.d)
+	sweep := flow.Sweep(f.d, nil)
 	for _, c := range []struct {
 		at   time.Time
 		left int

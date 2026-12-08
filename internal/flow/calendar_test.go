@@ -38,7 +38,7 @@ func generateAt(t *testing.T, d *sql.DB, now time.Time) []lineup.Service {
 func tickFull(t *testing.T, d *sql.DB, now time.Time) {
 	t.Helper()
 	s := &scheduler.Scheduler{DB: d, Runs: flow.Jobs(), Now: func() time.Time { return now },
-		Log: slog.New(slog.DiscardHandler), Prepare: flow.Prepare(d), Sweep: flow.Sweep(d)}
+		Log: slog.New(slog.DiscardHandler), Prepare: flow.Prepare(d), Sweep: flow.Sweep(d, nil)}
 	if _, err := s.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}

@@ -374,6 +374,65 @@ Persistent=true
 WantedBy=timers.target
 ```
 
+### Heartbeat and logs
+
+In-app alerts cover a job that fails, runs late or is skipped. An
+outside heartbeat check (NFR-10) covers the case where nothing runs at
+all. It uses two checks on a free monitoring service such as
+healthchecks.io. The account is registered to the church role address
+(NFR-5) and its email alerts go to the administrator. Setting it up is
+part of the runbook (Stage 8).
+
+| Check  | Pinged by                                                                     | Expect                                         |
+| ------ | ----------------------------------------------------------------------------- | ---------------------------------------------- |
+| jobs   | `serve`, after each scheduler tick that succeeds, at most every 5 minutes     | period 5 minutes, grace 30 minutes             |
+| backup | `lineup backup`: its URL when done, `<url>/fail` when it fails                | daily, on the timer's schedule; grace 2 hours  |
+
+The ping URLs come from the environment only, never a flag or this
+repository. Anyone holding one can fake a heartbeat:
+
+```sh
+# In the server's env file (Stage 8), beside the other settings:
+LINEUP_HEARTBEAT_URL=https://<ping service>/<uuid>
+LINEUP_BACKUP_HEARTBEAT_URL=https://<ping service>/<uuid>
+```
+
+When a variable is unset (as in development), nothing is pinged: `serve`
+logs "heartbeat off" once at start, and `lineup backup` prints one line.
+A ping times out after 10 seconds and isn't retried. If it fails, a
+warning is logged without the URL; the job or backup carries on and its
+exit status doesn't change. When pings stop, the service raises the
+alarm.
+
+Logs go to standard error (journald, under systemd), as `slog` text:
+
+- **Info:** start and stop, the heartbeat on or off, each job done, each
+  message sent (id and kind), sign-in, the app step and sign-out, and
+  what the sweep moved on or deleted (counts, only when there are some).
+- **Warn:** a job late, missed or to be retried, a send to be retried,
+  too many wrong codes, sign-in requests limited, and a failed heartbeat
+  ping.
+- **Error:** a job or send that failed for good, a failed tick, and a
+  request or page that failed (by route, never by path).
+
+Log lines name people only by reference (`staff:1`, `officer:3`), never
+by name, email or number. They hold no tokens, keys or ping URLs, and
+no IP addresses. As a safety net, the logger replaces anything that
+looks like an email address, a phone number or a link token (for
+example in a mail server's error) with `[email]`, `[phone]` or
+`[token]`. There's no access log. Keep Caddy's off too, because paths
+hold link tokens.
+
+On the server, journald keeps logs 30 days at most (REC-2, REC-3), set
+by the runbook. A sketch:
+
+```ini
+# /etc/systemd/journald.conf.d/lineup.conf
+[Journal]
+MaxRetentionSec=30day
+SystemMaxUse=500M
+```
+
 ### Tests
 
 ```sh

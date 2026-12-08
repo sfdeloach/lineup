@@ -19,8 +19,14 @@
 //	LINEUP_FROM       From address                   (default Lineup <lineup@example.org>)
 //	LINEUP_REPLY_TO   Reply-To address (NOT-7)       (default Church Office <office@example.org>)
 //	LINEUP_TRUSTED_PROXY  the proxy's address (Caddy), whose X-Forwarded-For names the client (default none)
+//	LINEUP_BACKUP_DIR       directory for backups (default backups)
+//	LINEUP_BACKUP_KEY_FILE  backup key file, owner-only (no default)
+//	LINEUP_HEARTBEAT_URL         ping URL of the outside check on scheduled jobs (NFR-10; no default)
+//	LINEUP_BACKUP_HEARTBEAT_URL  ping URL of the outside check on the nightly backup (no default)
 //
-// Real addresses belong in a git-ignored .env or *.local.* file, never in
+// The heartbeat URLs are secrets (anyone holding one can fake a
+// heartbeat), so they are read from the environment only, never from a
+// flag, and never logged. Real addresses belong in a git-ignored .env or *.local.* file, never in
 // the repository (NFR-14).
 package main
 
@@ -30,7 +36,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/mail"
 	"os"
@@ -48,7 +53,9 @@ import (
 	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/db"
 	"github.com/sfdeloach/lineup/internal/flow"
+	"github.com/sfdeloach/lineup/internal/heartbeat"
 	"github.com/sfdeloach/lineup/internal/lineup"
+	"github.com/sfdeloach/lineup/internal/logging"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
@@ -96,6 +103,12 @@ settings (flags override; run 'lineup <command> -h' for flags):
   LINEUP_TRUSTED_PROXY  the proxy in front, such as 127.0.0.1 for Caddy (default none)
   LINEUP_BACKUP_DIR       directory for backups    (default backups)
   LINEUP_BACKUP_KEY_FILE  backup key file, owner-only (no default; keep a copy in the break-glass envelope)
+
+environment only (secrets: never put them on a command line or in the repository):
+  LINEUP_HEARTBEAT_URL         ping URL of the outside check on scheduled jobs; serve pings it
+                               after a good tick, at most every 5 minutes (no default: no pings)
+  LINEUP_BACKUP_HEARTBEAT_URL  ping URL of the outside check on the nightly backup; backup pings it
+                               when done, and <url>/fail when it fails (no default: no pings)
 `
 
 // config is shared by all commands.
@@ -186,7 +199,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "totp":
 		err = cmdTOTP(ctx, c, fs.Args(), stdout)
 	case "backup":
-		err = cmdBackup(ctx, c, keygen, fs.Args(), stdout)
+		err = cmdBackup(ctx, c, keygen, fs.Args(), stdout, stderr)
 	case "restore":
 		err = cmdRestore(ctx, c, from, to, fs.Args(), stdout)
 	}
@@ -487,7 +500,7 @@ func cmdAudit(ctx context.Context, c config, out io.Writer) error {
 }
 
 func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
-	log := slog.New(slog.NewTextHandler(logOut, nil))
+	log := logging.New(logOut) // scrubs addresses, numbers and tokens
 	from, err := mail.ParseAddress(c.From)
 	if err != nil {
 		return fmt.Errorf("from address: %w", err)
@@ -513,8 +526,17 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- w.Run(ctx, 5*time.Second) }()
 
+	// The outside heartbeat (NFR-10): pinged after a good tick, at most
+	// every 5 minutes. If ticks fail or serve stops, the pings stop and
+	// the check alerts the administrator after its grace period.
+	hb := &heartbeat.Pinger{URL: os.Getenv(envHeartbeat), Every: 5 * time.Minute}
 	sched := &scheduler.Scheduler{DB: d, Runs: flow.Jobs(), Log: log,
-		Prepare: flow.Prepare(d), Sweep: flow.Sweep(d)}
+		Prepare: flow.Prepare(d), Sweep: flow.Sweep(d, log),
+		OK: func(ctx context.Context, now time.Time) {
+			if err := hb.OK(ctx, now); err != nil {
+				log.Warn("heartbeat ping failed", "check", "jobs", "err", err)
+			}
+		}}
 	schedDone := make(chan error, 1)
 	go func() { schedDone <- sched.Loop(ctx, time.Minute) }()
 
@@ -530,6 +552,11 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.ListenAndServe() }()
 	log.Info("lineup serving", "addr", c.Addr, "sign-in", strings.TrimRight(c.BaseURL, "/")+"/signin", "smtp", c.SMTPAddr)
+	if !hb.Enabled() {
+		log.Info("heartbeat off: " + envHeartbeat + " is not set")
+	} else {
+		log.Info("heartbeat on", "check", "jobs", "every", hb.Every)
+	}
 
 	select {
 	case err := <-serveErr:
@@ -541,13 +568,25 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return err
 	}
-	return errors.Join(<-workerDone, <-schedDone)
+	err = errors.Join(<-workerDone, <-schedDone)
+	log.Info("lineup stopped")
+	return err
 }
+
+// The heartbeat URLs' environment variables. They are secrets, so there
+// are no flags for them (a flag shows in the process list).
+const (
+	envHeartbeat       = "LINEUP_HEARTBEAT_URL"
+	envBackupHeartbeat = "LINEUP_BACKUP_HEARTBEAT_URL"
+)
 
 // cmdBackup makes one encrypted backup (NFR-3), or with "keygen" a new
 // key file. A systemd timer runs it nightly; its exit status and the
 // backups table tell whether it worked, and a failure raises an alert.
-func cmdBackup(ctx context.Context, c config, keygen bool, args []string, out io.Writer) error {
+// It then pings the backup's outside heartbeat, or its /fail endpoint
+// on any failure (NFR-10). A ping that fails is logged to errOut and
+// changes nothing else: not the exit status, not the backups table.
+func cmdBackup(ctx context.Context, c config, keygen bool, args []string, out, errOut io.Writer) error {
 	if len(args) != 0 {
 		return errors.New("want no arguments but the flags, or keygen")
 	}
@@ -561,6 +600,30 @@ func cmdBackup(ctx context.Context, c config, keygen bool, args []string, out io
 		fmt.Fprintln(out, "Made a new backup key, readable by you only. Keep a copy in the break-glass envelope: without it no backup can be restored.")
 		return nil
 	}
+	err := makeBackup(ctx, c, out)
+	hb := &heartbeat.Pinger{URL: os.Getenv(envBackupHeartbeat)}
+	switch {
+	case !hb.Enabled():
+		fmt.Fprintln(out, "No heartbeat URL set ("+envBackupHeartbeat+"); nothing pinged.")
+	case err != nil:
+		if perr := hb.Fail(ctx); perr != nil {
+			logging.New(errOut).Warn("heartbeat ping failed", "check", "backup", "err", perr)
+		} else {
+			fmt.Fprintln(out, "Told the backup heartbeat that this backup failed.")
+		}
+	default:
+		if perr := hb.OK(ctx, time.Now()); perr != nil {
+			logging.New(errOut).Warn("heartbeat ping failed", "check", "backup", "err", perr)
+		} else {
+			fmt.Fprintln(out, "Pinged the backup heartbeat.")
+		}
+	}
+	return err
+}
+
+// makeBackup is one backup run. Any error, from reading the key on, is
+// a failed backup.
+func makeBackup(ctx context.Context, c config, out io.Writer) error {
 	k, err := backup.ReadKey(c.KeyFile)
 	if err != nil {
 		return err

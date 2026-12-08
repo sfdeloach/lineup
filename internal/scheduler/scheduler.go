@@ -94,6 +94,11 @@ type Scheduler struct {
 	// Sweep, if set, runs on every tick after the jobs: it moves open
 	// positions on to their next offer tier (CRC-3 to CRC-6).
 	Sweep func(ctx context.Context, now time.Time) error
+
+	// OK, if set, is called by Loop after each tick that succeeds, with
+	// the tick's time: serve pings the outside heartbeat from it
+	// (NFR-10). A failed tick doesn't call it, so the pings stop.
+	OK func(ctx context.Context, now time.Time)
 }
 
 func (s *Scheduler) now() time.Time {
@@ -120,8 +125,13 @@ func (s *Scheduler) Loop(ctx context.Context, interval time.Duration) error {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		if _, err := s.Tick(ctx); err != nil && ctx.Err() == nil {
-			s.log().Error("scheduler tick failed", "err", err)
+		now := s.now()
+		if _, err := s.Tick(ctx); err != nil {
+			if ctx.Err() == nil {
+				s.log().Error("scheduler tick failed", "err", err)
+			}
+		} else if s.OK != nil && ctx.Err() == nil {
+			s.OK(ctx, now)
 		}
 		select {
 		case <-ctx.Done():
