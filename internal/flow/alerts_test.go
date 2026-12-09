@@ -3,15 +3,20 @@ package flow_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/alert"
+	"github.com/sfdeloach/lineup/internal/bounce"
 	"github.com/sfdeloach/lineup/internal/dbtest"
 	"github.com/sfdeloach/lineup/internal/flow"
+	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
+	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/outbox"
+	"github.com/sfdeloach/lineup/internal/person"
 )
 
 func sweepAt(t *testing.T, d *sql.DB, at time.Time) {
@@ -142,4 +147,112 @@ func TestAlertDigest(t *testing.T) {
 	if len(digests(t, d)) != 2*n {
 		t.Error("an email with no alerts")
 	}
+}
+
+// sesReport is an SES report of kind for a message, naming the address.
+func sesReport(t *testing.T, kind, msgID, email string) bounce.Report {
+	t.Helper()
+	var s string
+	switch kind {
+	case "Permanent", "Transient":
+		s = fmt.Sprintf(`{"notificationType":"Bounce","bounce":{"bounceType":%q,"bounceSubType":"General",
+			"bouncedRecipients":[{"emailAddress":%q}]},"mail":{"messageId":%q}}`, kind, email, msgID)
+	default:
+		s = fmt.Sprintf(`{"notificationType":"Complaint","complaint":{"complaintFeedbackType":"abuse",
+			"complainedRecipients":[{"emailAddress":%q}]},"mail":{"messageId":%q}}`, email, msgID)
+	}
+	r, err := bounce.Parse(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// NOT-9, ACC-7: messages SES reports as bounced or marked as spam raise
+// the same alert, saying what happened, never the address. Later
+// messages to a stopped person fail without being sent and are alerted
+// too; the alert reaches the daily digest.
+func TestReportsAlerted(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	l1, l2 := f.at(t, 0, "L1"), f.at(t, 0, "L2")
+	for _, a := range []lineup.Assignment{l1, l2} {
+		if _, err := notice.EnqueueAssigned(ctx, f.d, a, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	its, _ := outbox.List(ctx, f.d)
+	ids := map[int64]string{}
+	for _, it := range its {
+		id := fmt.Sprintf("0100018c-test-%d-000000", it.ID)
+		f.d.Exec(`UPDATE outbox SET status = 'sent', provider_message_id = ? WHERE id = ?`, id, it.ID)
+		ids[it.To.ID] = id
+	}
+	o1, _ := officer.Get(ctx, f.d, l1.OfficerID)
+	o2, _ := officer.Get(ctx, f.d, l2.OfficerID)
+	if _, err := bounce.Apply(ctx, f.d, sesReport(t, "Permanent", ids[o1.ID], o1.Email), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bounce.Apply(ctx, f.d, sesReport(t, "Transient", ids[o2.ID], o2.Email), now); err != nil {
+		t.Fatal(err)
+	}
+	sweepAt(t, f.d, now)
+	as := openOf(t, f.d, alert.SendFailed)
+	if len(as) != 1 {
+		t.Fatalf("alerts: %+v", as)
+	}
+	m := as[0].Message
+	for _, want := range []string{
+		"2 emails did not reach their recipients",
+		l1.Name + " (his position, Sun Jan 3): bounced, the address refuses mail",
+		l2.Name + " (his position, Sun Jan 3): not delivered",
+		"Email is stopped to anyone whose address bounced",
+	} {
+		if !strings.Contains(m, want) {
+			t.Errorf("message %q missing %q", m, want)
+		}
+	}
+	if strings.Contains(m, "@") {
+		t.Errorf("message shows an address: %q", m)
+	}
+
+	// The next message to the stopped man fails without being sent.
+	if _, err := outbox.Enqueue(ctx, f.d, outbox.Item{SendKey: "test:next", Kind: notice.KindAssigned, To: person.OfficerRef(o1.ID),
+		Payload: []byte(fmt.Sprintf(`{"assignment_id":%d}`, l1.ID))}, now); err != nil {
+		t.Fatal(err)
+	}
+	sender := &countSender{}
+	w := outbox.Worker{DB: f.d, Renderer: notice.Composer{BaseURL: "http://localhost:8080", Now: func() time.Time { return now }},
+		Senders: map[string]outbox.Sender{outbox.Email: sender}, Now: func() time.Time { return now }}
+	st, err := w.RunOnce(ctx)
+	if err != nil || st.Failed != 1 || sender.to[o1.Email] {
+		t.Fatalf("run: %+v, %v, sent to %v", st, err, sender.to)
+	}
+	sweepAt(t, f.d, now.Add(time.Minute))
+	as = openOf(t, f.d, alert.SendFailed)
+	if len(as) != 2 || !strings.Contains(as[1].Message, "1 email did not reach its recipient: "+l1.Name+
+		" (his position, Sun Jan 3): email to them is stopped") {
+		t.Fatalf("stopped alert: %+v", as)
+	}
+
+	// The digest lists both alerts.
+	sweepAt(t, f.d, now.Add(24*time.Hour))
+	var listed bool
+	for _, d := range digests(t, f.d) {
+		listed = listed || strings.Contains(string(d.Payload), fmt.Sprintf(`"alert_ids":[%d,%d]`, as[0].ID, as[1].ID))
+	}
+	if !listed {
+		t.Errorf("digest doesn't list the alerts: %+v", digests(t, f.d))
+	}
+}
+
+// countSender records whom it was asked to send to.
+type countSender struct{ to map[string]bool }
+
+func (s *countSender) Send(_ context.Context, m outbox.Message) (string, error) {
+	if s.to == nil {
+		s.to = map[string]bool{}
+	}
+	s.to[m.To.Address] = true
+	return "id", nil
 }

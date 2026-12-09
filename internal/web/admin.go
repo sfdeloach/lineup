@@ -103,6 +103,7 @@ var done = map[string]string{
 	"officer-saved":       "Changes saved.",
 	"officer-deactivated": "Officer deactivated. The administrator alert lists what was done.",
 	"officer-reactivated": "Officer reactivated. He holds no positions until he is placed again.",
+	"email-resumed":       "Email resumed. If it bounces again, it will stop again.",
 	"staff-added":         "Staff member added.",
 	"staff-saved":         "Changes saved.",
 	"staff-deactivated":   "Staff member deactivated. They no longer hold any role.",
@@ -432,6 +433,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	r("GET /admin/officers/{id}/deactivate", s.officerDeactivatePage)
 	r("POST /admin/officers/{id}/deactivate", s.officerDeactivate)
 	r("POST /admin/officers/{id}/reactivate", s.officerReactivate)
+	r("POST /admin/officers/{id}/resume-email", s.officerResumeEmail)
 
 	r("GET /admin/staff", s.staffList)
 	r("GET /admin/staff/new", s.staffNew)
@@ -440,6 +442,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	r("POST /admin/staff/{id}", s.staffUpdate)
 	r("POST /admin/staff/{id}/deactivate", s.staffSetActive(false))
 	r("POST /admin/staff/{id}/reactivate", s.staffSetActive(true))
+	r("POST /admin/staff/{id}/resume-email", s.staffResumeEmail)
 
 	r("GET /admin/roles", s.roles)
 	r("POST /admin/roles", s.roleGrant)

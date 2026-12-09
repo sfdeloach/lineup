@@ -61,25 +61,28 @@ func TestEnqueueRequiresFields(t *testing.T) {
 	}
 }
 
-// NOT-9: each failed item is listed for an alert until marked.
-func TestFailedUnalerted(t *testing.T) {
+// NOT-9: each failed item, and each sent item SES reported, is listed
+// for an alert until marked.
+func TestUnalerted(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.Seeded(t)
 	o, _ := officer.ByName(ctx, d, "Elder Able")
-	for _, k := range []string{"f:1", "f:2", "f:3"} {
+	for _, k := range []string{"f:1", "f:2", "f:3", "s:1", "s:2"} {
 		if _, err := outbox.Enqueue(ctx, d, outbox.Item{SendKey: k, Kind: "assigned", To: person.OfficerRef(o.ID)}, now); err != nil {
 			t.Fatal(err)
 		}
 	}
 	d.ExecContext(ctx, `UPDATE outbox SET status = 'failed' WHERE send_key IN ('f:1', 'f:2')`)
-	its, err := outbox.FailedUnalerted(ctx, d)
-	if err != nil || len(its) != 2 {
-		t.Fatalf("failed: %+v, %v", its, err)
+	d.ExecContext(ctx, `UPDATE outbox SET status = 'sent' WHERE send_key IN ('s:1', 's:2')`)
+	d.ExecContext(ctx, `UPDATE outbox SET report = 'complaint' WHERE send_key = 's:2'`)
+	its, err := outbox.Unalerted(ctx, d)
+	if err != nil || len(its) != 3 || its[2].SendKey != "s:2" || its[2].Report != "complaint" || its[0].Report != "" {
+		t.Fatalf("unalerted: %+v, %v", its, err)
 	}
 	if err := outbox.MarkAlerted(ctx, d, []int64{its[0].ID}, now); err != nil {
 		t.Fatal(err)
 	}
-	if its, _ := outbox.FailedUnalerted(ctx, d); len(its) != 1 || its[0].SendKey != "f:2" {
+	if its, _ := outbox.Unalerted(ctx, d); len(its) != 2 || its[0].SendKey != "f:2" {
 		t.Errorf("after mark: %+v", its)
 	}
 }

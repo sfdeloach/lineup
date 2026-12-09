@@ -573,6 +573,7 @@ func TestCLISettings(t *testing.T) {
 // serve starts, answers, and shuts down cleanly when cancelled.
 func TestServeStartsAndStops(t *testing.T) {
 	t.Setenv(envHeartbeat, "")
+	t.Setenv(envSESTopic, "")
 	dbPath := filepath.Join(t.TempDir(), "lineup.db")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int)
@@ -605,10 +606,23 @@ func TestServeStartsAndStops(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("serve did not stop")
 	}
-	for _, want := range []string{"heartbeat off: LINEUP_HEARTBEAT_URL is not set", "lineup stopped"} {
+	for _, want := range []string{"heartbeat off: LINEUP_HEARTBEAT_URL is not set", "bounce reports off: LINEUP_SES_TOPIC_ARN is not set",
+		"lineup stopped"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("log lacks %q:\n%s", want, out.String())
 		}
+	}
+}
+
+// NOT-9: a topic that isn't an SNS topic ARN stops serve before it
+// starts, without echoing the value.
+func TestServeRefusesBadTopic(t *testing.T) {
+	t.Setenv(envSESTopic, "arn:aws:s3:::not-a-topic-value")
+	var out bytes.Buffer
+	code := run(context.Background(), []string{"serve", "-db", filepath.Join(t.TempDir(), "lineup.db")}, &out, &out)
+	if code == 0 || !strings.Contains(out.String(), "LINEUP_SES_TOPIC_ARN is not an SNS topic ARN") ||
+		strings.Contains(out.String(), "not-a-topic-value") {
+		t.Errorf("exit %d:\n%s", code, out.String())
 	}
 }
 

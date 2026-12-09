@@ -6,6 +6,11 @@
 <dl class="detail">
   <div><dt>Status</dt><dd>{{if .Officer.Active}}Active{{else}}<strong>Inactive</strong>: he can't serve, stand by or claim, and receives nothing{{end}}</dd></div>
   {{if .Officer.ContactDeleted}}<div><dt>Contact details</dt><dd>Deleted {{.Officer.ContactDeleted | stampDate}}, after he left (REC-3)</dd></div>{{end}}
+  {{if .Officer.EmailStopped}}<div><dt>Email</dt><dd><strong>Stopped</strong> {{.Officer.EmailStoppedAt | stampDate}}: {{if eq .Officer.EmailStopped "complaint"}}a message was marked as spam{{else}}the address refused mail (it bounced){{end}}. Nothing is emailed to him until the address is changed or email is resumed.
+    <form method="post" action="/admin/officers/{{.Officer.ID}}/resume-email" class="inline" novalidate>
+      {{template "csrf" .}}
+      <button type="submit" class="button small secondary">Resume email</button>
+    </form></dd></div>{{end}}
   {{if .Officer.Active}}<div><dt>Roles</dt><dd>{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{if eq $r "admin"}}Administrator{{else}}{{$r}}{{end}}{{else}}Officer{{end}} · <a href="/admin/roles">Roles</a></dd></div>{{end}}
 </dl>
 {{end}}

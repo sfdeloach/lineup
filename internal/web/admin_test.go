@@ -651,3 +651,53 @@ func TestContactDetailsDeleted(t *testing.T) {
 	}
 	contains(t, body, "Enter and save a new email address for Assistant Ford first")
 }
+
+// NOT-9, ACC-8: a person whose email is stopped after a bounce or a
+// complaint is shown so, and the administrator can resume it (in the
+// audit log), only by a form with the session's token.
+func TestEmailStoppedPages(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	able := f.officer(t, "Elder Able")
+	path := "/admin/officers/" + itoa(able.ID)
+	_, body := f.get(t, path)
+	if strings.Contains(body, "Resume email") {
+		t.Error("Resume email shown while email isn't stopped")
+	}
+	f.d.Exec(`UPDATE officers SET email_stopped = 'complaint', email_stopped_at = '2027-02-05T17:00:00Z' WHERE id = ?`, able.ID)
+	_, body = f.get(t, path)
+	contains(t, body, "<strong>Stopped</strong> Feb 5, 2027: a message was marked as spam", "Resume email",
+		`action="/admin/officers/`+itoa(able.ID)+`/resume-email"`)
+	_, body = f.get(t, "/admin/officers")
+	contains(t, body, "(email stopped)")
+
+	code, _, _ := f.post(t, path+"/resume-email", url.Values{"csrf": {"wrong"}})
+	if code != http.StatusForbidden || f.officer(t, "Elder Able").EmailStopped == "" {
+		t.Fatalf("bad form token: %d", code)
+	}
+	code, h, _ := f.post(t, path+"/resume-email", nil)
+	wantRedirect(t, code, h, path+"?done=email-resumed")
+	if f.officer(t, "Elder Able").EmailStopped != "" {
+		t.Error("still stopped")
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action = 'resume email' AND subject_name = 'Elder Able'
+		AND detail = 'stopped after a complaint' AND actor LIKE 'staff:%'`); n != 1 {
+		t.Errorf("%d audit entries", n)
+	}
+	// Again: nothing to resume, nothing recorded.
+	f.post(t, path+"/resume-email", nil)
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action = 'resume email'`); n != 1 {
+		t.Errorf("%d audit entries after a second resume", n)
+	}
+
+	ford, _ := staff.ByName(ctx, f.d, "Assistant Ford")
+	f.d.Exec(`UPDATE staff SET email_stopped = 'bounce', email_stopped_at = '2027-02-05T17:00:00Z' WHERE id = ?`, ford.ID)
+	spath := "/admin/staff/" + itoa(ford.ID)
+	_, body = f.get(t, spath)
+	contains(t, body, "the address refused mail (it bounced)", "Nothing is emailed to them")
+	code, h, _ = f.post(t, spath+"/resume-email", nil)
+	wantRedirect(t, code, h, spath+"?done=email-resumed")
+	if x, _ := staff.Get(ctx, f.d, ford.ID); x.EmailStopped != "" {
+		t.Error("staff still stopped")
+	}
+}

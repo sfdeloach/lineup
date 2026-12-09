@@ -290,6 +290,20 @@ func (s *Server) officerReactivate(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, fmt.Sprintf("/admin/officers/%d", o.ID), "officer-reactivated")
 }
 
+// officerResumeEmail lets email go to an officer again after a bounce
+// or complaint stopped it (NOT-9).
+func (s *Server) officerResumeEmail(w http.ResponseWriter, r *http.Request) {
+	o, ok := s.loadOfficer(w, r)
+	if !ok {
+		return
+	}
+	if err := admin.ResumeOfficerEmail(r.Context(), s.DB, actor(r), o.ID, s.now()); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	redirect(w, r, fmt.Sprintf("/admin/officers/%d", o.ID), "email-resumed")
+}
+
 // officerCSV exports every officer to a spreadsheet (OFF-10). It holds
 // contact details, so it is for administrators only, like this page.
 func (s *Server) officerCSV(w http.ResponseWriter, r *http.Request) {
@@ -483,4 +497,18 @@ func (s *Server) staffSetActive(active bool) http.HandlerFunc {
 		}
 		redirect(w, r, fmt.Sprintf("/admin/staff/%d", x.ID), key)
 	}
+}
+
+// staffResumeEmail lets email go to a staff member again after a bounce
+// or complaint stopped it (NOT-9).
+func (s *Server) staffResumeEmail(w http.ResponseWriter, r *http.Request) {
+	x, ok := s.loadStaff(w, r)
+	if !ok {
+		return
+	}
+	if err := admin.ResumeStaffEmail(r.Context(), s.DB, actor(r), x.ID, s.now()); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	redirect(w, r, fmt.Sprintf("/admin/staff/%d", x.ID), "email-resumed")
 }

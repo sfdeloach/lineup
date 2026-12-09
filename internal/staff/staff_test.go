@@ -134,3 +134,29 @@ func TestDeactivatedStamp(t *testing.T) {
 		t.Fatalf("reactivate without email: err = %v, want officer.ErrNoEmail", err)
 	}
 }
+
+// NOT-9: as for officers.
+func TestEmailStopped(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	s, err := staff.Create(ctx, d, staff.Staff{Name: "Assistant Ford", Active: true, Email: "ford@example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`UPDATE staff SET email_stopped = 'complaint', email_stopped_at = '2027-01-01T00:00:00Z' WHERE id = ?`, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := staff.Get(ctx, d, s.ID); got.EmailStopped != "complaint" {
+		t.Fatalf("stopped: %+v", got)
+	}
+	if ok, err := staff.ResumeEmail(ctx, d, s.ID); !ok || err != nil {
+		t.Errorf("resume = %v, %v", ok, err)
+	}
+	if _, err := d.Exec(`UPDATE staff SET email_stopped = 'bounce' WHERE id = ?`, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.Email = "ford.new@example.org"
+	if got, err := staff.Update(ctx, d, s); err != nil || got.EmailStopped != "" {
+		t.Errorf("after a new address: %+v, %v", got, err)
+	}
+}

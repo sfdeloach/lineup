@@ -1,0 +1,1 @@
+{"notificationType":"Delivery","delivery":{"timestamp":"2027-01-01T15:00:02.000Z","processingTimeMillis":900,"recipients":["elder.able@example.org"],"smtpResponse":"250 ok","reportingMTA":"a1-1.smtp-out.example.com"},"mail":{"timestamp":"2027-01-01T15:00:00.000Z","source":"lineup@example.org","messageId":"0100018c-test-0005-000000","destination":["elder.able@example.org"]}}

@@ -63,11 +63,15 @@ type Person struct {
 	Email  string
 	Mobile string
 	Active bool
+	// EmailStopped is "bounce" or "complaint" when SES reports stopped
+	// email to him (NOT-9); empty otherwise.
+	EmailStopped string
 }
 
 // FromOfficer is the Person for an officer record already loaded.
 func FromOfficer(o officer.Officer) Person {
-	return Person{Ref: OfficerRef(o.ID), Name: o.Name, Email: o.Email, Mobile: o.Mobile, Active: o.Active}
+	return Person{Ref: OfficerRef(o.ID), Name: o.Name, Email: o.Email, Mobile: o.Mobile, Active: o.Active,
+		EmailStopped: o.EmailStopped}
 }
 
 // ErrNotFound is returned when no person matches a Ref.
@@ -96,7 +100,7 @@ func Lookup(ctx context.Context, q Querier, r Ref) (Person, error) {
 		if err != nil {
 			return Person{}, err
 		}
-		return Person{Ref: r, Name: s.Name, Email: s.Email, Active: s.Active}, nil
+		return Person{Ref: r, Name: s.Name, Email: s.Email, Active: s.Active, EmailStopped: s.EmailStopped}, nil
 	}
 	return Person{}, fmt.Errorf("%w: %q", ErrBadRef, r.String())
 }

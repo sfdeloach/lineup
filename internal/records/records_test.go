@@ -218,6 +218,8 @@ func TestForgetContacts(t *testing.T) {
 	exec(t, d, `UPDATE officers SET deactivated_at = '2027-01-29T12:00:00Z' WHERE name = 'Elder Able'`)   // 31 days
 	exec(t, d, `UPDATE officers SET deactivated_at = '2027-01-31T12:00:00Z' WHERE name = 'Elder Archer'`) // 29 days
 	exec(t, d, `UPDATE staff SET deactivated_at = '2027-01-01T00:00:00Z' WHERE name = 'Assistant Ford'`)
+	// A stop on email (NOT-9) is about the address, so it goes with it.
+	exec(t, d, `UPDATE officers SET email_stopped = 'bounce', email_stopped_at = '2027-01-02T00:00:00Z' WHERE name = 'Elder Able'`)
 
 	n, err := records.ForgetContacts(ctx, d, 30, now)
 	if err != nil {
@@ -230,7 +232,8 @@ func TestForgetContacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Email != "" || o.Mobile != "" || o.ContactDeleted != "2027-03-01T17:00:00Z" || o.Name != "Elder Able" || o.Office != officer.RE {
+	if o.Email != "" || o.Mobile != "" || o.ContactDeleted != "2027-03-01T17:00:00Z" || o.Name != "Elder Able" || o.Office != officer.RE ||
+		o.EmailStopped != "" || o.EmailStoppedAt != "" {
 		t.Errorf("Elder Able after = %+v", o)
 	}
 	if n := count(t, d, `SELECT count(*) FROM totp WHERE officer_id = ?`, able); n != 0 {

@@ -406,12 +406,15 @@ alarm.
 
 Logs go to standard error (journald, under systemd), as `slog` text:
 
-- **Info:** start and stop, the heartbeat on or off, each job done, each
-  message sent (id and kind), sign-in, the app step and sign-out, and
+- **Info:** start and stop, the heartbeat and bounce reports on or off,
+  each job done, each message sent (id and kind), each bounce or
+  complaint recorded (kind, message id, person), sign-in, the app step and sign-out, and
   what the sweep moved on or deleted (counts, only when there are some).
 - **Warn:** a job late, missed or to be retried, a send to be retried,
-  too many wrong codes, sign-in requests limited, and a failed heartbeat
-  ping.
+  a message not sent because email to the person is stopped, too many
+  wrong codes, sign-in requests limited, a failed heartbeat ping, and an
+  SNS post refused (with the reason in a word) or a report that matched
+  no message.
 - **Error:** a job or send that failed for good, a failed tick, and a
   request or page that failed (by route, never by path).
 
@@ -432,6 +435,52 @@ by the runbook. A sketch:
 MaxRetentionSec=30day
 SystemMaxUse=500M
 ```
+
+### Bounce reports
+
+Amazon SES accepts a message, then may report later that it bounced or
+was marked as spam. Lineup takes those reports in and alerts them like a
+failed send (NOT-9):
+
+1. SES publishes bounce and complaint notifications for the sending
+   identity to an SNS topic.
+2. SNS posts each one over HTTPS to `POST /sns/ses` on Lineup (through
+   Caddy, like every other page).
+3. Lineup checks the post: the topic in `LINEUP_SES_TOPIC_ARN`,
+   signature version 2, a signing certificate from
+   `sns.<region>.amazonaws.com` that chains to a trusted root, and a
+   timestamp within an hour. Anything else gets a 400.
+4. The report finds its message by the SES message ID, which the SMTP
+   sender keeps from SES's reply when it sends. The message is marked
+   bounced, not delivered (a soft bounce) or marked as spam, and the
+   next sweep raises the "Messages not sent" alert (and the daily
+   alert email), naming the person and the kind of message, never the
+   address.
+5. A permanent bounce or a complaint also stops email to that person:
+   later messages fail at once without being sent, and are alerted too.
+   The person's page shows "Email stopped". Changing the address clears
+   it, as does **Resume email** on that page (both go in the audit log).
+   SES's own suppression list may still hold the address; removing it
+   there is a runbook step.
+
+A report that matches no message (sent too long ago, say) is only
+logged. Repeating a post changes nothing. A subscription confirmation
+from the topic is accepted automatically.
+
+The topic's ARN holds the account ID, so it comes from the environment
+only. Unset (as in development), the route answers 404 and `serve` logs
+"bounce reports off".
+
+```sh
+# In the server's env file (Stage 8):
+LINEUP_SES_TOPIC_ARN=arn:aws:sns:<region>:<account>:<topic>
+```
+
+The runbook (Stage 8) sets up the SES identity's notifications, the
+topic, the HTTPS subscription, and its delivery policy: retries for
+about an hour, since older posts are refused. Lineup needs no AWS
+credentials for this, and no AWS library: the checks use Go's standard
+library.
 
 ### Tests
 

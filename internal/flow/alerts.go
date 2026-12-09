@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sfdeloach/lineup/internal/alert"
+	"github.com/sfdeloach/lineup/internal/bounce"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
 	"github.com/sfdeloach/lineup/internal/outbox"
@@ -19,24 +20,31 @@ import (
 // counted.
 const maxNamed = 10
 
-// alertFailedSends raises one alert for the messages that have failed
-// for good since the last sweep (NOT-9): after every retry, unrenderable,
-// or interrupted mid-send. It names each recipient and what the message
-// was about, never an address or the error, which may hold one (ACC-7).
+// alertFailedSends raises one alert for the messages that didn't reach
+// their recipient since the last sweep (NOT-9): failed for good (after
+// every retry, unrenderable, interrupted mid-send, or held back because
+// email to the person is stopped), or sent and then reported by SES as
+// bounced or marked as spam. It names each recipient, what the message
+// was about and what happened, never an address or the error, which may
+// hold one (ACC-7).
 func alertFailedSends(ctx context.Context, d *sql.DB, now time.Time) error {
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	its, err := outbox.FailedUnalerted(ctx, tx)
+	its, err := outbox.Unalerted(ctx, tx)
 	if err != nil || len(its) == 0 {
 		return err
 	}
 	var named []string
 	var ids []int64
+	var reported, stopped bool
 	for _, it := range its {
 		ids = append(ids, it.ID)
+		why := undelivered(it)
+		reported = reported || it.Report != ""
+		stopped = stopped || it.Report == bounce.Bounce || it.Report == bounce.Complaint || why == whyStopped
 		if len(named) == maxNamed {
 			continue
 		}
@@ -48,11 +56,26 @@ func alertFailedSends(ctx context.Context, d *sql.DB, now time.Time) error {
 		if day := notice.ServiceDate(ctx, tx, it); day != "" {
 			what += ", " + day
 		}
-		named = append(named, fmt.Sprintf("%s (%s)", who, what))
+		n := fmt.Sprintf("%s (%s)", who, what)
+		if why != "" {
+			n += ": " + why
+		}
+		named = append(named, n)
 	}
-	msg := fmt.Sprintf("%d %s could not be sent: %s", len(its), plural(len(its), "email", "emails"), strings.Join(named, "; "))
+	head := "could not be sent"
+	if reported || stopped {
+		head = "did not reach their recipients"
+		if len(its) == 1 {
+			head = "did not reach its recipient"
+		}
+	}
+	msg := fmt.Sprintf("%d %s %s: %s", len(its), plural(len(its), "email", "emails"), head, strings.Join(named, "; "))
 	if more := len(its) - len(named); more > 0 {
 		msg += fmt.Sprintf("; and %d more", more)
+	}
+	if stopped {
+		msg += ". Email is stopped to anyone whose address bounced or who marked a message as spam," +
+			" until the address is changed or email is resumed on the person's page"
 	}
 	msg += ". Check the mail settings, and tell anyone who needs to know another way."
 	key := fmt.Sprintf("%s:%d-%d", alert.SendFailed, ids[0], ids[len(ids)-1])
@@ -63,6 +86,26 @@ func alertFailedSends(ctx context.Context, d *sql.DB, now time.Time) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+const whyStopped = "email to them is stopped"
+
+// undelivered says what happened to a message that didn't arrive, for
+// the alert; empty for a plain failure.
+func undelivered(it outbox.Item) string {
+	switch it.Report {
+	case bounce.Bounce:
+		return "bounced, the address refuses mail"
+	case bounce.SoftBounce:
+		return "not delivered"
+	case bounce.Complaint:
+		return "marked as spam"
+	}
+	// The error is our own sentinel's text here, never a server's.
+	if strings.HasPrefix(it.LastError, outbox.ErrStopped.Error()) {
+		return whyStopped
+	}
+	return ""
 }
 
 // alertDigest emails each administrator, once a day at alert_digest_at,

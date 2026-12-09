@@ -122,6 +122,8 @@ type fakeSMTP struct {
 	mu   sync.Mutex
 	rcpt []string
 	data []string
+	// dataReply answers a message; "250 queued" when empty.
+	dataReply string
 }
 
 func newFakeSMTP(t *testing.T) *fakeSMTP {
@@ -180,8 +182,12 @@ func (s *fakeSMTP) serve(c net.Conn) {
 			}
 			s.mu.Lock()
 			s.data = append(s.data, b.String())
+			reply := s.dataReply
 			s.mu.Unlock()
-			say("250 queued")
+			if reply == "" {
+				reply = "250 queued"
+			}
+			say(reply)
 		case cmd == "QUIT":
 			say("221 bye")
 			return
@@ -209,6 +215,40 @@ func TestSMTPSenderSends(t *testing.T) {
 	h, _ := parse(t, []byte(srv.data[0]))
 	if h.Get("Message-ID") != id {
 		t.Errorf("sent Message-ID %q, returned %q", h.Get("Message-ID"), id)
+	}
+}
+
+// NOT-9: SES answers a message with its own message ID, which its
+// bounce and complaint reports name, so that is the ID kept. Any other
+// reply (Mailpit's, say) leaves the Message-ID we sent.
+func TestSMTPSenderKeepsProviderID(t *testing.T) {
+	for _, c := range []struct{ reply, want string }{
+		{"250 Ok 0100018c-0a1b2c3d-test-4e5f-000000", "0100018c-0a1b2c3d-test-4e5f-000000"},
+		{"250 2.0.0 Ok: queued as AbC123", ""},
+		{"250 Ok", ""},
+		{"250 Ok two words", ""},
+	} {
+		srv := newFakeSMTP(t)
+		srv.dataReply = c.reply
+		id, err := outbox.SMTPSender{Addr: srv.ln.Addr().String(), From: from}.Send(context.Background(), msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.want == "" {
+			h, _ := parse(t, []byte(srv.data[0]))
+			c.want = h.Get("Message-ID")
+		}
+		if id != c.want {
+			t.Errorf("reply %q: ID %q, want %q", c.reply, id, c.want)
+		}
+	}
+}
+
+func TestSMTPSenderReportsRefusal(t *testing.T) {
+	srv := newFakeSMTP(t)
+	srv.dataReply = "554 Message rejected"
+	if _, err := (outbox.SMTPSender{Addr: srv.ln.Addr().String(), From: from}).Send(context.Background(), msg); err == nil {
+		t.Error("want error for a refused message")
 	}
 }
 

@@ -43,6 +43,9 @@ type Item struct {
 	Attempts          int
 	LastError         string
 	ProviderMessageID string
+	// Report is what SES reported after sending (NOT-9): "bounce",
+	// "soft-bounce" or "complaint"; empty when nothing was reported.
+	Report string
 }
 
 // Message is a rendered email for exactly one recipient (NOT-6).
@@ -66,6 +69,11 @@ type Attachment struct {
 // (the position was released, the service cancelled, the officer
 // deactivated) and must not be sent (NOT-8, NFR-7).
 var ErrSkip = errors.New("outbox: notice no longer applies")
+
+// ErrStopped, returned by a Renderer, means email to the recipient is
+// stopped after a bounce or a spam complaint (NOT-9). The item fails
+// without being sent, and is alerted like any failure.
+var ErrStopped = errors.New("outbox: email to this person is stopped")
 
 // Renderer renders a queued item at send time, inside the transaction
 // that marks it as sending, so anything it issues (such as link tokens)
@@ -119,14 +127,14 @@ func Enqueue(ctx context.Context, q Querier, it Item, now time.Time) (bool, erro
 
 const itemCols = `SELECT id, send_key, channel, kind, coalesce(officer_id, 0), coalesce(staff_id, 0),
 	payload, status, attempts,
-	coalesce(last_error, ''), coalesce(provider_message_id, '') FROM outbox`
+	coalesce(last_error, ''), coalesce(provider_message_id, ''), coalesce(report, '') FROM outbox`
 
 func scanItem(s interface{ Scan(...any) error }) (Item, error) {
 	var it Item
 	var payload string
 	var officerID, staffID int64
 	err := s.Scan(&it.ID, &it.SendKey, &it.Channel, &it.Kind, &officerID, &staffID, &payload,
-		&it.Status, &it.Attempts, &it.LastError, &it.ProviderMessageID)
+		&it.Status, &it.Attempts, &it.LastError, &it.ProviderMessageID, &it.Report)
 	it.Payload = json.RawMessage(payload)
 	if officerID != 0 {
 		it.To = person.OfficerRef(officerID)
@@ -154,10 +162,13 @@ func List(ctx context.Context, q Querier) ([]Item, error) {
 	return its, rows.Err()
 }
 
-// FailedUnalerted returns the items that failed for good and that no
-// alert has named yet, oldest first (NOT-9).
-func FailedUnalerted(ctx context.Context, q Querier) ([]Item, error) {
-	rows, err := q.QueryContext(ctx, itemCols+` WHERE status = 'failed' AND alerted_at IS NULL ORDER BY id`)
+// Unalerted returns the items that didn't reach their recipient and
+// that no alert has named yet, oldest first (NOT-9): those that failed
+// for good, and those sent that SES later reported as bounced or marked
+// as spam.
+func Unalerted(ctx context.Context, q Querier) ([]Item, error) {
+	rows, err := q.QueryContext(ctx, itemCols+`
+		WHERE (status = 'failed' OR (status = 'sent' AND report IS NOT NULL)) AND alerted_at IS NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +184,7 @@ func FailedUnalerted(ctx context.Context, q Querier) ([]Item, error) {
 	return its, rows.Err()
 }
 
-// MarkAlerted records that an alert names these failed items.
+// MarkAlerted records that an alert names these items.
 func MarkAlerted(ctx context.Context, q Querier, ids []int64, now time.Time) error {
 	for _, id := range ids {
 		if _, err := q.ExecContext(ctx, `UPDATE outbox SET alerted_at = ? WHERE id = ?`,

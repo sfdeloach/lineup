@@ -23,6 +23,7 @@
 //	LINEUP_BACKUP_KEY_FILE  backup key file, owner-only (no default)
 //	LINEUP_HEARTBEAT_URL         ping URL of the outside check on scheduled jobs (NFR-10; no default)
 //	LINEUP_BACKUP_HEARTBEAT_URL  ping URL of the outside check on the nightly backup (no default)
+//	LINEUP_SES_TOPIC_ARN  the SNS topic SES reports bounces and complaints to (NOT-9; no default: off)
 //
 // The heartbeat URLs are secrets (anyone holding one can fake a
 // heartbeat), so they are read from the environment only, never from a
@@ -50,6 +51,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/audit"
 	"github.com/sfdeloach/lineup/internal/backup"
+	"github.com/sfdeloach/lineup/internal/bounce"
 	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/db"
 	"github.com/sfdeloach/lineup/internal/flow"
@@ -109,6 +111,8 @@ environment only (secrets: never put them on a command line or in the repository
                                after a good tick, at most every 5 minutes (no default: no pings)
   LINEUP_BACKUP_HEARTBEAT_URL  ping URL of the outside check on the nightly backup; backup pings it
                                when done, and <url>/fail when it fails (no default: no pings)
+  LINEUP_SES_TOPIC_ARN         the SNS topic SES reports bounces and complaints to; serve takes
+                               signed posts from it at POST /sns/ses (no default: off)
 `
 
 // config is shared by all commands.
@@ -509,6 +513,13 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("reply-to address: %w", err)
 	}
+	// Bounce and complaint reports from SES, posted by SNS (NOT-9). The
+	// topic's ARN holds the account ID, so it comes from the environment
+	// only.
+	topic := os.Getenv(envSESTopic)
+	if topic != "" && !bounce.ValidTopic(topic) {
+		return errors.New(envSESTopic + " is not an SNS topic ARN")
+	}
 	d, err := db.OpenMigrated(ctx, c.DB)
 	if err != nil {
 		return err
@@ -541,6 +552,9 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	go func() { schedDone <- sched.Loop(ctx, time.Minute) }()
 
 	site := &web.Server{DB: d, Log: log, BaseURL: strings.TrimRight(c.BaseURL, "/"), TrustedProxy: c.TrustedProxy}
+	if topic != "" {
+		site.Bounces = &bounce.Verifier{TopicARN: topic}
+	}
 	srv := &http.Server{
 		Addr:              c.Addr,
 		Handler:           site.Handler(),
@@ -552,6 +566,11 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.ListenAndServe() }()
 	log.Info("lineup serving", "addr", c.Addr, "sign-in", strings.TrimRight(c.BaseURL, "/")+"/signin", "smtp", c.SMTPAddr)
+	if site.Bounces == nil {
+		log.Info("bounce reports off: " + envSESTopic + " is not set")
+	} else {
+		log.Info("bounce reports on", "route", "POST /sns/ses")
+	}
 	if !hb.Enabled() {
 		log.Info("heartbeat off: " + envHeartbeat + " is not set")
 	} else {
@@ -578,6 +597,7 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 const (
 	envHeartbeat       = "LINEUP_HEARTBEAT_URL"
 	envBackupHeartbeat = "LINEUP_BACKUP_HEARTBEAT_URL"
+	envSESTopic        = "LINEUP_SES_TOPIC_ARN"
 )
 
 // cmdBackup makes one encrypted backup (NFR-3), or with "keygen" a new

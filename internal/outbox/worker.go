@@ -200,6 +200,9 @@ func (w *Worker) claim(ctx context.Context, now time.Time, st *Stats, held bool)
 			status = Skipped
 			st.Skipped++
 			w.log().Info("outbox: skipped", "id", it.ID, "kind", it.Kind, "reason", rerr)
+		} else if errors.Is(rerr, ErrStopped) {
+			st.Failed++
+			w.log().Warn("outbox: email stopped", "id", it.ID, "kind", it.Kind)
 		} else {
 			st.Failed++
 			w.log().Error("outbox: render failed", "id", it.ID, "kind", it.Kind, "err", rerr)

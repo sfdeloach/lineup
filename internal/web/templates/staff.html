@@ -6,6 +6,11 @@
 <dl class="detail">
   <div><dt>Status</dt><dd>{{if .Staff.Active}}Active{{else}}<strong>Inactive</strong>: holds no role and receives nothing{{end}}</dd></div>
   {{if .Staff.ContactDeleted}}<div><dt>Contact details</dt><dd>Deleted {{.Staff.ContactDeleted | stampDate}}, after they left (REC-3)</dd></div>{{end}}
+  {{if .Staff.EmailStopped}}<div><dt>Email</dt><dd><strong>Stopped</strong> {{.Staff.EmailStoppedAt | stampDate}}: {{if eq .Staff.EmailStopped "complaint"}}a message was marked as spam{{else}}the address refused mail (it bounced){{end}}. Nothing is emailed to them until the address is changed or email is resumed.
+    <form method="post" action="/admin/staff/{{.Staff.ID}}/resume-email" class="inline" novalidate>
+      {{template "csrf" .}}
+      <button type="submit" class="button small secondary">Resume email</button>
+    </form></dd></div>{{end}}
   {{if .Staff.Active}}<div><dt>Roles</dt><dd>{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{if eq $r "admin"}}Administrator{{else}}Viewer{{end}}{{else}}None{{end}} · <a href="/admin/roles">Roles</a></dd></div>{{end}}
 </dl>
 {{end}}

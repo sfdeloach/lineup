@@ -206,6 +206,36 @@ func ReactivateOfficer(ctx context.Context, d *sql.DB, a Actor, id int64, now ti
 	})
 }
 
+// ResumeOfficerEmail lets email go to an officer again after a bounce or
+// a spam complaint stopped it (NOT-9), such as once he has fixed his
+// mailbox. It does nothing if email isn't stopped.
+func ResumeOfficerEmail(ctx context.Context, d *sql.DB, a Actor, id int64, now time.Time) error {
+	return inTx(ctx, d, func(tx *sql.Tx) error {
+		o, err := officer.Get(ctx, tx, id)
+		if err != nil || o.EmailStopped == "" {
+			return err
+		}
+		if _, err := officer.ResumeEmail(ctx, tx, id); err != nil {
+			return err
+		}
+		return a.record(ctx, tx, audit.Officer, id, o.Name, "resume email", "stopped after a "+o.EmailStopped, now)
+	})
+}
+
+// ResumeStaffEmail is ResumeOfficerEmail for a staff member.
+func ResumeStaffEmail(ctx context.Context, d *sql.DB, a Actor, id int64, now time.Time) error {
+	return inTx(ctx, d, func(tx *sql.Tx) error {
+		x, err := staff.Get(ctx, tx, id)
+		if err != nil || x.EmailStopped == "" {
+			return err
+		}
+		if _, err := staff.ResumeEmail(ctx, tx, id); err != nil {
+			return err
+		}
+		return a.record(ctx, tx, audit.Staff, id, x.Name, "resume email", "stopped after a "+x.EmailStopped, now)
+	})
+}
+
 // CreateStaff adds an active staff member (OFF-1).
 func CreateStaff(ctx context.Context, d *sql.DB, a Actor, s staff.Staff, now time.Time) (staff.Staff, error) {
 	s.Active = true

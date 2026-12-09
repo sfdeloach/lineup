@@ -52,11 +52,16 @@ func TestRouteTable(t *testing.T) {
 	for pattern, kind := range routes {
 		_, path, _ := strings.Cut(pattern, " ")
 		if strings.HasPrefix(path, "/admin") != (kind == "admin") || strings.HasPrefix(path, "/day/") != (kind == "day") ||
-			(path == "/lineup" || strings.HasPrefix(path, "/lineup/")) != (kind == "lineup") {
+			(path == "/lineup" || strings.HasPrefix(path, "/lineup/")) != (kind == "lineup") ||
+			strings.HasPrefix(path, "/sns/") != (kind == "provider") {
 			t.Errorf("%s is %s", pattern, kind)
 		}
 		if kind == "admin" {
 			admins++
+		}
+		// Posted by an outside service: POST only, never opened (ACC-5).
+		if kind == "provider" && !strings.HasPrefix(pattern, "POST ") {
+			t.Errorf("%s: a provider route must be POST only", pattern)
 		}
 	}
 	if admins < 60 {
@@ -128,6 +133,10 @@ func TestRouteTable(t *testing.T) {
 			switch {
 			case kind == "public":
 				ok = rec.Code < 500
+			// Signed posts only: a session or form token gets nobody in
+			// (bounce reports are off here, so 404; unsigned is 400).
+			case kind == "provider":
+				ok = rec.Code == http.StatusNotFound || rec.Code == http.StatusBadRequest
 			case w.name == "anonymous", w.name == "packet mailbox", w.name == "deactivated":
 				ok = toSignIn(rec)
 			case kind == "signed-in":

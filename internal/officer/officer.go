@@ -33,6 +33,11 @@ type Officer struct {
 	// When his email and mobile were deleted, months after he left
 	// (REC-3), as stored (UTC); empty otherwise. Email is then empty.
 	ContactDeleted string
+	// EmailStopped is "bounce" or "complaint" once SES has reported his
+	// address refusing mail or a message marked as spam (NOT-9), and
+	// EmailStoppedAt when (UTC, as stored); both empty otherwise.
+	EmailStopped   string
+	EmailStoppedAt string
 }
 
 // ErrNotFound is returned when no officer matches.
@@ -232,6 +237,18 @@ func SetActive(ctx context.Context, q Querier, id int64, active bool) error {
 	return nil
 }
 
+// ResumeEmail lets email go to an officer again after a bounce or a
+// complaint stopped it (NOT-9). It returns false if it wasn't stopped.
+func ResumeEmail(ctx context.Context, q Querier, id int64) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE officers SET email_stopped = NULL, email_stopped_at = NULL
+		WHERE id = ? AND email_stopped IS NOT NULL`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
 // SetMobile checks, normalizes and stores an officer's mobile number;
 // an empty string removes it.
 func SetMobile(ctx context.Context, q Querier, id int64, mobile string) error {
@@ -250,7 +267,7 @@ func SetMobile(ctx context.Context, q Querier, id int64, mobile string) error {
 }
 
 const selectCols = `SELECT id, name, office, coalesce(team, ''), active, coalesce(email, ''), coalesce(mobile, ''),
-	coalesce(contact_deleted_at, '') FROM officers`
+	coalesce(contact_deleted_at, ''), coalesce(email_stopped, ''), coalesce(email_stopped_at, '') FROM officers`
 
 // Get returns one officer by ID.
 func Get(ctx context.Context, q Querier, id int64) (Officer, error) {
@@ -285,7 +302,8 @@ type scanner interface{ Scan(...any) error }
 func scan(s scanner) (Officer, error) {
 	var o Officer
 	var office string
-	err := s.Scan(&o.ID, &o.Name, &office, &o.Team, &o.Active, &o.Email, &o.Mobile, &o.ContactDeleted)
+	err := s.Scan(&o.ID, &o.Name, &office, &o.Team, &o.Active, &o.Email, &o.Mobile, &o.ContactDeleted,
+		&o.EmailStopped, &o.EmailStoppedAt)
 	o.Office = Office(office)
 	return o, err
 }

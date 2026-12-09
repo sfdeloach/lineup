@@ -275,6 +275,9 @@ func (c Composer) Compose(ctx context.Context, tx *sql.Tx, it outbox.Item) (Noti
 	if !o.Active {
 		return Notice{}, fmt.Errorf("%w: %s is inactive", outbox.ErrSkip, o.Name) // NOT-8
 	}
+	if o.EmailStopped != "" && it.Channel == outbox.Email {
+		return Notice{}, fmt.Errorf("%w (after a %s)", outbox.ErrStopped, o.EmailStopped) // NOT-9
+	}
 	switch it.Kind {
 	case KindAssigned, KindReminder, KindReleased, KindClaimed:
 		return c.composeAssignment(ctx, tx, it, o, p)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -12,9 +13,11 @@ import (
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
+	"net"
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -47,10 +50,90 @@ func (s SMTPSender) Send(ctx context.Context, m Message) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := smtp.SendMail(s.Addr, s.Auth, s.From.Address, []string{m.To.Address}, raw); err != nil {
+	reply, err := sendMail(s.Addr, s.Auth, s.From.Address, m.To.Address, raw)
+	if err != nil {
 		return "", fmt.Errorf("smtp: %w", err)
 	}
-	return id, nil
+	return providerID(reply, id), nil
+}
+
+// sesReply is Amazon SES's answer to a message it accepts: "Ok" and its
+// own message ID, which its bounce and complaint reports name (NOT-9).
+var sesReply = regexp.MustCompile(`^Ok ([0-9A-Za-z-]+)$`)
+
+// providerID is the ID a provider's reports will name: SES's own ID when
+// the server's reply gives one, otherwise the Message-ID we sent.
+func providerID(reply, msgID string) string {
+	if m := sesReply.FindStringSubmatch(strings.TrimSpace(reply)); m != nil {
+		return m[1]
+	}
+	return msgID
+}
+
+// sendMail is smtp.SendMail for one recipient, except that it returns the
+// server's reply to the message, which smtp.SendMail discards. Like it,
+// it uses STARTTLS when the server offers it, and Auth when given.
+func sendMail(addr string, a smtp.Auth, from, to string, msg []byte) (string, error) {
+	if strings.ContainsAny(from+to, "\r\n") {
+		return "", errors.New("line break in address")
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", err
+	}
+	c, err := smtp.Dial(addr)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	if err := c.Hello("localhost"); err != nil {
+		return "", err
+	}
+	if ok, _ := c.Extension("STARTTLS"); ok {
+		if err := c.StartTLS(&tls.Config{ServerName: host}); err != nil {
+			return "", err
+		}
+	}
+	if a != nil {
+		if ok, _ := c.Extension("AUTH"); !ok {
+			return "", errors.New("server doesn't support AUTH")
+		}
+		if err := c.Auth(a); err != nil {
+			return "", err
+		}
+	}
+	if err := c.Mail(from); err != nil {
+		return "", err
+	}
+	if err := c.Rcpt(to); err != nil {
+		return "", err
+	}
+	// DATA by hand, through the client's text connection, to read the
+	// final reply.
+	id, err := c.Text.Cmd("DATA")
+	if err != nil {
+		return "", err
+	}
+	c.Text.StartResponse(id)
+	_, _, err = c.Text.ReadResponse(354)
+	c.Text.EndResponse(id)
+	if err != nil {
+		return "", err
+	}
+	w := c.Text.DotWriter()
+	if _, err := w.Write(msg); err != nil {
+		w.Close()
+		return "", err
+	}
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+	_, reply, err := c.Text.ReadResponse(250)
+	if err != nil {
+		return "", err
+	}
+	c.Quit()
+	return reply, nil
 }
 
 func messageID(from string) (string, error) {

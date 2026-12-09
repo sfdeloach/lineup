@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/bounce"
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/notice"
@@ -50,6 +51,9 @@ type Server struct {
 	// TrustedProxy is the address of the proxy in front (Caddy), whose
 	// X-Forwarded-For names the client. Empty: none is trusted.
 	TrustedProxy string
+	// Bounces checks the bounce and complaint reports SNS posts for SES
+	// (NOT-9). Nil: they are off, and the route answers 404.
+	Bounces *bounce.Verifier
 
 	routes        []route // registered by Handler, for the ACC-1 test
 	signinLimiter *limiter
@@ -84,6 +88,7 @@ func (s *Server) Handler() http.Handler {
 	s.dayRoutes(mux)
 	s.lineupRoutes(mux)
 	s.adminRoutes(mux)
+	s.snsRoutes(mux)
 	static, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	return secureHeaders(mux)

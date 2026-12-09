@@ -248,3 +248,57 @@ func TestDeactivatedStamp(t *testing.T) {
 		t.Errorf("missing officer: err = %v, want ErrNotFound", err)
 	}
 }
+
+// NOT-9: a bounce or complaint stops email; changing the address (not
+// just its case) or resuming clears it.
+func TestEmailStopped(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	o, err := officer.Create(ctx, d, officer.Officer{
+		Name: "Elder Able", Office: officer.RE, Active: true, Email: "elder.able@example.org",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := func(kind string) {
+		t.Helper()
+		if _, err := d.Exec(`UPDATE officers SET email_stopped = ?, email_stopped_at = '2027-01-01T00:00:00Z' WHERE id = ?`, kind, o.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := d.Exec(`UPDATE officers SET email_stopped = 'spam' WHERE id = ?`, o.ID); err == nil {
+		t.Error("database took an unknown reason")
+	}
+	if ok, err := officer.ResumeEmail(ctx, d, o.ID); ok || err != nil {
+		t.Errorf("resume when not stopped = %v, %v", ok, err)
+	}
+
+	stop("bounce")
+	got, _ := officer.Get(ctx, d, o.ID)
+	if got.EmailStopped != "bounce" || got.EmailStoppedAt != "2027-01-01T00:00:00Z" {
+		t.Fatalf("stopped: %+v", got)
+	}
+	got.Email = "Elder.Able@example.org" // case only: the same mailbox
+	if _, err := officer.Update(ctx, d, got); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = officer.Get(ctx, d, o.ID); got.EmailStopped != "bounce" {
+		t.Error("a change of case cleared the stop")
+	}
+	got.Mobile = "+14075550101" // other fields: still stopped
+	if got, err = officer.Update(ctx, d, got); err != nil || got.EmailStopped != "bounce" {
+		t.Errorf("after a mobile change: %+v, %v", got, err)
+	}
+	got.Email = "elder.able.new@example.org"
+	if got, err = officer.Update(ctx, d, got); err != nil || got.EmailStopped != "" || got.EmailStoppedAt != "" {
+		t.Errorf("after a new address: %+v, %v", got, err)
+	}
+
+	stop("complaint")
+	if ok, err := officer.ResumeEmail(ctx, d, o.ID); !ok || err != nil {
+		t.Errorf("resume = %v, %v", ok, err)
+	}
+	if got, _ = officer.Get(ctx, d, o.ID); got.EmailStopped != "" {
+		t.Errorf("after resume: %+v", got)
+	}
+}

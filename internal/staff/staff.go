@@ -24,6 +24,10 @@ type Staff struct {
 	Email  string
 	// When the email was deleted after leaving (REC-3); empty otherwise.
 	ContactDeleted string
+	// Set when SES reported a bounce or complaint (NOT-9); see
+	// officer.Officer.
+	EmailStopped   string
+	EmailStoppedAt string
 }
 
 // ErrNotFound is returned when no staff member matches.
@@ -133,7 +137,8 @@ func SetActive(ctx context.Context, q Querier, id int64, active bool) error {
 	return nil
 }
 
-const selectCols = `SELECT id, name, active, coalesce(email, ''), coalesce(contact_deleted_at, '') FROM staff`
+const selectCols = `SELECT id, name, active, coalesce(email, ''), coalesce(contact_deleted_at, ''),
+	coalesce(email_stopped, ''), coalesce(email_stopped_at, '') FROM staff`
 
 // Get returns one staff member by ID.
 func Get(ctx context.Context, q Querier, id int64) (Staff, error) {
@@ -163,9 +168,21 @@ func List(ctx context.Context, q Querier) ([]Staff, error) {
 	return ss, rows.Err()
 }
 
+// ResumeEmail lets email go to a staff member again after a bounce or
+// a complaint stopped it (NOT-9). It returns false if it wasn't stopped.
+func ResumeEmail(ctx context.Context, q Querier, id int64) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE staff SET email_stopped = NULL, email_stopped_at = NULL
+		WHERE id = ? AND email_stopped IS NOT NULL`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
 func scan(r interface{ Scan(...any) error }) (Staff, error) {
 	var s Staff
-	err := r.Scan(&s.ID, &s.Name, &s.Active, &s.Email, &s.ContactDeleted)
+	err := r.Scan(&s.ID, &s.Name, &s.Active, &s.Email, &s.ContactDeleted, &s.EmailStopped, &s.EmailStoppedAt)
 	return s, err
 }
 
