@@ -32,8 +32,9 @@ This is the overall plan Lineup follows, from describing the problem to handing 
   4. Records and backups (stage7-04): the daily sweep deletes lineups `records_days` (default 30, at most 30) after the service (REC-2) and a deactivated person's contact details `records_days` after deactivation (REC-3); `lineup backup` makes a nightly encrypted snapshot (AES-256-GCM, key file) and `lineup restore` restores one into a new database (NFR-3); the off-site upload and its lifecycle rule wait for deployment (Stage 8).
   5. The heartbeat and logging (stage7-05): `serve` pings an outside check after each good scheduler tick (at most every 5 minutes), and `lineup backup` pings another when done or its fail address when it fails (NFR-10); the ping URLs are secrets in the environment. Logs name people only by reference, never by name, address or number, and the logger scrubs addresses, numbers and link tokens; journald keeps them 30 days or less (set in Stage 8).
 
-  Remaining, about three sessions (estimated 2026-12-08), plus the CRC-2 stopwatch test on three officers' phones:
-  - bounce and complaint reports from SES fed into the failed-message alert (NOT-9);
+  6. Bounce reports (stage7-06): SES reports bounces and complaints through SNS to a signed-only route on `serve` (signatures checked with the standard library, topic pinned in the environment), matched to the outbox by the SES message ID, and raised in the failed-message alert (NOT-9). A permanent bounce or a complaint stops email to that person until his address changes or the administrator resumes it. The SES account, SNS topic and subscription are set up in Stage 8.
+
+  Remaining, about two sessions (estimated 2026-12-09), plus the CRC-2 stopwatch test on three officers' phones:
   - secrets on the server (the backup key, the env file, TOTP secrets encrypted at rest) and updates (`govulncheck`, Dependabot);
   - importing the officer list before real data goes in (OFF-10).
 
