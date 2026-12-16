@@ -210,7 +210,7 @@ func TestForgetContacts(t *testing.T) {
 	now := at(t, "2027-03-01 12:00")
 	able, archer := officerID(t, d, "Elder Able"), officerID(t, d, "Elder Archer")
 	exec(t, d, `INSERT INTO rotation (officer_id, place) VALUES (?, 101), (?, 102)`, able, archer)
-	exec(t, d, `INSERT INTO totp (officer_id, secret, created_at, confirmed_at) VALUES (?, randomblob(20), '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')`, able)
+	exec(t, d, `INSERT INTO totp (officer_id, sealed, created_at, confirmed_at) VALUES (?, randomblob(57), '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')`, able)
 	for _, n := range []string{"Elder Able", "Elder Archer"} {
 		exec(t, d, `UPDATE officers SET active = 0 WHERE name = ?`, n)
 	}

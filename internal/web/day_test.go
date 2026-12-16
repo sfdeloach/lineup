@@ -21,7 +21,7 @@ import (
 // seed's default day-of lead, leading both services.
 func dayAt(t *testing.T, f fx, at time.Time) fx {
 	t.Helper()
-	s := &web.Server{DB: f.d, Now: func() time.Time { return at }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &web.Server{TOTP: testTOTP, DB: f.d, Now: func() time.Time { return at }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	g := f
 	g.h = s.Handler()
 	return g

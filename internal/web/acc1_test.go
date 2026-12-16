@@ -43,7 +43,7 @@ func fill(pattern string, f fx) (method, path string) {
 // guard fails here, because every registered route is tried.
 func TestRouteTable(t *testing.T) {
 	f := newFx(t)
-	s := &web.Server{DB: f.d, Now: func() time.Time { return now }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &web.Server{TOTP: testTOTP, DB: f.d, Now: func() time.Time { return now }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	h := s.Handler()
 	routes := web.Routes(s)
 	f.d.Exec(`DELETE FROM sessions`)

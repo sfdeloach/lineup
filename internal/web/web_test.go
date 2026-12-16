@@ -14,12 +14,14 @@ import (
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/auth"
 	"github.com/sfdeloach/lineup/internal/dbtest"
+	"github.com/sfdeloach/lineup/internal/keyfile"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/settings"
 	"github.com/sfdeloach/lineup/internal/token"
+	"github.com/sfdeloach/lineup/internal/totp"
 	"github.com/sfdeloach/lineup/internal/web"
 )
 
@@ -40,7 +42,7 @@ func newFx(t *testing.T) fx {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &web.Server{DB: d, Now: func() time.Time { return now }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &web.Server{TOTP: testTOTP, DB: d, Now: func() time.Time { return now }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	return fx{d, s.Handler(), ss, adminSession(t, d, now)}
 }
 
@@ -53,6 +55,9 @@ func (f fx) adminRef(t *testing.T) string {
 	}
 	return person.StaffRef(id).String()
 }
+
+// testTOTP seals authenticator secrets in tests, with a fixed key.
+var testTOTP = totp.NewBox(keyfile.Key{7})
 
 // sessionCookie is the session cookie's name over http, as in tests.
 const sessionCookie = "lineup_session"

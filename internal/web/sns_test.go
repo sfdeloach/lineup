@@ -49,7 +49,7 @@ func TestSESReports(t *testing.T) {
 	f := newFx(t)
 	sns := snstest.New(t)
 	var logs bytes.Buffer
-	s := &web.Server{DB: f.d, Now: func() time.Time { return now }, Log: logging.New(&logs),
+	s := &web.Server{TOTP: testTOTP, DB: f.d, Now: func() time.Time { return now }, Log: logging.New(&logs),
 		Bounces: &bounce.Verifier{TopicARN: snstest.Topic, Client: sns.Client(), Roots: sns.Roots,
 			Now: func() time.Time { return now }}}
 	h := s.Handler()
@@ -149,7 +149,7 @@ func TestSESReports(t *testing.T) {
 // Off unless a topic is configured.
 func TestSESReportsOff(t *testing.T) {
 	f := newFx(t)
-	s := &web.Server{DB: f.d, Log: slog.New(slog.DiscardHandler)}
+	s := &web.Server{TOTP: testTOTP, DB: f.d, Log: slog.New(slog.DiscardHandler)}
 	if rec := post(s.Handler(), []byte("{}")); rec.Code != http.StatusNotFound {
 		t.Errorf("off: %d", rec.Code)
 	}

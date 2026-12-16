@@ -20,7 +20,7 @@ var deadline = time.Date(2027, 1, 1, 17, 0, 0, 0, lineup.Zone)
 // doAt serves one request as of a given time.
 func (f fx) doAt(t *testing.T, at time.Time, method, path string) (int, string) {
 	t.Helper()
-	s := &web.Server{DB: f.d, Now: func() time.Time { return at }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &web.Server{TOTP: testTOTP, DB: f.d, Now: func() time.Time { return at }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	r := httptest.NewRequest(method, path, nil)
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)

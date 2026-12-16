@@ -558,12 +558,12 @@ func TestTOTPResetScreen(t *testing.T) {
 	if err := access.Grant(ctx, f.d, able, access.Admin, "cli"); err != nil {
 		t.Fatal(err)
 	}
-	secret, err := auth.StartEnrol(ctx, f.d, able, now)
+	secret, err := auth.StartEnrol(ctx, f.d, testTOTP, able, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tx, _ := f.d.Begin()
-	if _, ok, err := auth.ConfirmEnrol(ctx, tx, able, totp.Code(secret, now), now); !ok || err != nil {
+	if _, ok, err := auth.ConfirmEnrol(ctx, tx, testTOTP, able, totp.Code(secret, now), now); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	tx.Commit()

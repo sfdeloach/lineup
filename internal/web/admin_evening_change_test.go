@@ -162,7 +162,7 @@ func TestEveningStartedScreen(t *testing.T) {
 	f := newFx(t)
 	f.publishedJanEvening(t)
 	at := time.Date(2027, 1, 17, 23, 30, 0, 0, time.UTC)
-	started := &web.Server{DB: f.d, Now: func() time.Time { return at },
+	started := &web.Server{TOTP: testTOTP, DB: f.d, Now: func() time.Time { return at },
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	g := fx{d: f.d, h: started.Handler(), cookie: adminSession(t, f.d, at)}
 	_, body := g.get(t, "/admin/evening/2027-01-evening")

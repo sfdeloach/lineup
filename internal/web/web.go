@@ -22,6 +22,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/standby"
 	"github.com/sfdeloach/lineup/internal/token"
+	"github.com/sfdeloach/lineup/internal/totp"
 	"github.com/sfdeloach/lineup/internal/unavail"
 )
 
@@ -54,6 +55,10 @@ type Server struct {
 	// Bounces checks the bounce and complaint reports SNS posts for SES
 	// (NOT-9). Nil: they are off, and the route answers 404.
 	Bounces *bounce.Verifier
+	// TOTP seals and opens administrators' authenticator secrets
+	// (ACC-6). Nil: nobody can set up or use an app, and the app step
+	// says so; serve never runs without it.
+	TOTP *totp.Box
 
 	routes        []route // registered by Handler, for the ACC-1 test
 	signinLimiter *limiter

@@ -29,8 +29,14 @@ type SMTPSender struct {
 	Addr    string       // host:port
 	From    mail.Address // a church role address (NFR-6)
 	ReplyTo mail.Address // an inbox someone reads (NOT-7); optional
-	Auth    smtp.Auth    // nil for a local test server
-	Now     func() time.Time
+	// Auth is the server's credentials (SES's SMTP user), or nil for a
+	// local test server. With Auth, Send refuses a server that doesn't
+	// offer STARTTLS, unless Addr is on this machine (NFR-4).
+	Auth smtp.Auth
+	// TLS configures STARTTLS; nil means the system's roots and the
+	// host of Addr. Tests set their own roots.
+	TLS *tls.Config
+	Now func() time.Time
 }
 
 // Send delivers m and returns the Message-ID it was sent with.
@@ -50,7 +56,7 @@ func (s SMTPSender) Send(ctx context.Context, m Message) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	reply, err := sendMail(s.Addr, s.Auth, s.From.Address, m.To.Address, raw)
+	reply, err := sendMail(s.Addr, s.Auth, s.TLS, s.From.Address, m.To.Address, raw)
 	if err != nil {
 		return "", fmt.Errorf("smtp: %w", err)
 	}
@@ -70,10 +76,17 @@ func providerID(reply, msgID string) string {
 	return msgID
 }
 
+// ErrNoTLS means the server didn't offer STARTTLS, so the credentials
+// weren't sent.
+var ErrNoTLS = errors.New("the server offers no STARTTLS: refusing to send the SMTP credentials")
+
 // sendMail is smtp.SendMail for one recipient, except that it returns the
 // server's reply to the message, which smtp.SendMail discards. Like it,
-// it uses STARTTLS when the server offers it, and Auth when given.
-func sendMail(addr string, a smtp.Auth, from, to string, msg []byte) (string, error) {
+// it uses STARTTLS when the server offers it, and Auth when given; unlike
+// it, with Auth it refuses a server without STARTTLS unless the server is
+// on this machine (as smtp.PlainAuth does), and it reports refused
+// credentials without the server's text, which may quote the user.
+func sendMail(addr string, a smtp.Auth, tlsConf *tls.Config, from, to string, msg []byte) (string, error) {
 	if strings.ContainsAny(from+to, "\r\n") {
 		return "", errors.New("line break in address")
 	}
@@ -89,17 +102,33 @@ func sendMail(addr string, a smtp.Auth, from, to string, msg []byte) (string, er
 	if err := c.Hello("localhost"); err != nil {
 		return "", err
 	}
+	secure := false
 	if ok, _ := c.Extension("STARTTLS"); ok {
-		if err := c.StartTLS(&tls.Config{ServerName: host}); err != nil {
+		conf := &tls.Config{ServerName: host}
+		if tlsConf != nil {
+			conf = tlsConf.Clone()
+			if conf.ServerName == "" {
+				conf.ServerName = host
+			}
+		}
+		if err := c.StartTLS(conf); err != nil {
 			return "", err
 		}
+		secure = true
 	}
 	if a != nil {
+		if !secure && !loopback(host) {
+			return "", ErrNoTLS
+		}
 		if ok, _ := c.Extension("AUTH"); !ok {
 			return "", errors.New("server doesn't support AUTH")
 		}
 		if err := c.Auth(a); err != nil {
-			return "", err
+			var te *textproto.Error
+			if errors.As(err, &te) {
+				return "", fmt.Errorf("the server refused the SMTP credentials (%d)", te.Code)
+			}
+			return "", fmt.Errorf("smtp auth: %w", err) // net/smtp's own, never the user
 		}
 	}
 	if err := c.Mail(from); err != nil {
@@ -134,6 +163,16 @@ func sendMail(addr string, a smtp.Auth, from, to string, msg []byte) (string, er
 	}
 	c.Quit()
 	return reply, nil
+}
+
+// loopback reports whether host is this machine, where credentials
+// never cross a network.
+func loopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func messageID(from string) (string, error) {

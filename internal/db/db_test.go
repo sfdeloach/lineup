@@ -305,3 +305,41 @@ func TestServicesMigrationKeepsRows(t *testing.T) {
 		t.Errorf("assignments left after deleting the service: %d", n)
 	}
 }
+
+// ACC-6: sealing secrets at rest removes every app set up before, with
+// its recovery codes, and sends sessions back to the app step.
+func TestTOTPSealedMigrationResets(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open(ctx, filepath.Join(t.TempDir(), "lineup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := migrateTo(ctx, d, 34); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExecContext(ctx, `
+		INSERT INTO staff (id, name, email) VALUES (2, 'Admin Avery', 'admin.avery@example.org');
+		INSERT INTO totp (staff_id, secret, created_at, confirmed_at) VALUES (2, randomblob(20), 'x', 'x');
+		INSERT INTO recovery_codes (staff_id, code_hash, created_at) VALUES (2, randomblob(32), 'x');
+		INSERT INTO sessions (token_hash, staff_id, created_at, last_seen_at, expires_at, mfa_at)
+		VALUES (randomblob(32), 2, 'x', 'x', 'x', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	var apps, codes, sessions, past int
+	d.QueryRow(`SELECT (SELECT count(*) FROM totp), (SELECT count(*) FROM recovery_codes),
+		(SELECT count(*) FROM sessions), (SELECT count(*) FROM sessions WHERE mfa_at IS NOT NULL)`).
+		Scan(&apps, &codes, &sessions, &past)
+	if apps != 0 || codes != 0 || sessions != 1 || past != 0 {
+		t.Errorf("after migration: %d apps, %d codes, %d sessions (%d past the app step)", apps, codes, sessions, past)
+	}
+	for _, n := range []int{56, 57, 58} {
+		_, err := d.Exec(`INSERT INTO totp (staff_id, sealed, created_at) VALUES (2, randomblob(?), 'x')`, n)
+		if (err == nil) != (n == 57) {
+			t.Errorf("sealed of %d bytes: err = %v", n, err)
+		}
+	}
+}

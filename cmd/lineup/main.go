@@ -9,6 +9,8 @@
 //	lineup jobs                                 list scheduled jobs and when they run
 //	lineup alerts [ack ID]                      list the administrator's open alerts, or mark one seen
 //	lineup totp reset EMAIL                     remove someone's authenticator app (a lost phone)
+//	lineup totp keygen                          make the key that seals authenticator secrets (once)
+//	lineup totp rekey -new-key NEW              seal every authenticator secret again with a new key
 //
 // Configuration comes from flags, or from these environment variables:
 //
@@ -21,13 +23,16 @@
 //	LINEUP_TRUSTED_PROXY  the proxy's address (Caddy), whose X-Forwarded-For names the client (default none)
 //	LINEUP_BACKUP_DIR       directory for backups (default backups)
 //	LINEUP_BACKUP_KEY_FILE  backup key file, owner-only (no default)
+//	LINEUP_TOTP_KEY_FILE    key file sealing authenticator secrets, owner-only (no default; serve needs it)
 //	LINEUP_HEARTBEAT_URL         ping URL of the outside check on scheduled jobs (NFR-10; no default)
 //	LINEUP_BACKUP_HEARTBEAT_URL  ping URL of the outside check on the nightly backup (no default)
 //	LINEUP_SES_TOPIC_ARN  the SNS topic SES reports bounces and complaints to (NOT-9; no default: off)
+//	LINEUP_SMTP_USER, LINEUP_SMTP_PASSWORD  SMTP credentials, such as SES's (both or neither; no default: none)
 //
-// The heartbeat URLs are secrets (anyone holding one can fake a
-// heartbeat), so they are read from the environment only, never from a
-// flag, and never logged. Real addresses belong in a git-ignored .env or *.local.* file, never in
+// The heartbeat URLs and SMTP credentials are secrets (anyone holding a
+// ping URL can fake a heartbeat), so they are read from the environment
+// only, never from a flag, and never logged. On the server they live in
+// one root-only environment file read by systemd; see the README. Real addresses belong in a git-ignored .env or *.local.* file, never in
 // the repository (NFR-14).
 package main
 
@@ -37,8 +42,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/mail"
+	"net/smtp"
 	"os"
 	"os/signal"
 	"strconv"
@@ -50,12 +57,14 @@ import (
 	"github.com/sfdeloach/lineup/internal/admin"
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/audit"
+	"github.com/sfdeloach/lineup/internal/auth"
 	"github.com/sfdeloach/lineup/internal/backup"
 	"github.com/sfdeloach/lineup/internal/bounce"
 	"github.com/sfdeloach/lineup/internal/calendar"
 	"github.com/sfdeloach/lineup/internal/db"
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/heartbeat"
+	"github.com/sfdeloach/lineup/internal/keyfile"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/logging"
 	"github.com/sfdeloach/lineup/internal/notice"
@@ -64,6 +73,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/seed"
 	"github.com/sfdeloach/lineup/internal/settings"
+	"github.com/sfdeloach/lineup/internal/totp"
 	"github.com/sfdeloach/lineup/internal/web"
 )
 
@@ -90,6 +100,8 @@ commands:
   audit     list the latest changes to people, roles, leads, rosters, the calendar and settings
   totp      reset an administrator's authenticator app after a lost phone: lineup totp reset EMAIL
             (he sets it up again at his next sign-in; for the last administrator, this is the only way)
+            make the key that seals authenticator secrets (once): lineup totp keygen
+            move every authenticator secret to a new key: lineup totp rekey -new-key NEW
   backup    make one encrypted backup of the database (run nightly by a systemd timer), and delete
             local backups older than records_days: lineup backup
             make a new backup key file (once): lineup backup keygen
@@ -105,6 +117,8 @@ settings (flags override; run 'lineup <command> -h' for flags):
   LINEUP_TRUSTED_PROXY  the proxy in front, such as 127.0.0.1 for Caddy (default none)
   LINEUP_BACKUP_DIR       directory for backups    (default backups)
   LINEUP_BACKUP_KEY_FILE  backup key file, owner-only (no default; keep a copy in the break-glass envelope)
+  LINEUP_TOTP_KEY_FILE    key file sealing administrators' authenticator secrets, owner-only
+                          (no default; serve won't start without it)
 
 environment only (secrets: never put them on a command line or in the repository):
   LINEUP_HEARTBEAT_URL         ping URL of the outside check on scheduled jobs; serve pings it
@@ -113,12 +127,15 @@ environment only (secrets: never put them on a command line or in the repository
                                when done, and <url>/fail when it fails (no default: no pings)
   LINEUP_SES_TOPIC_ARN         the SNS topic SES reports bounces and complaints to; serve takes
                                signed posts from it at POST /sns/ses (no default: off)
+  LINEUP_SMTP_USER             SMTP user name, such as SES's SMTP credentials; with it, the
+  LINEUP_SMTP_PASSWORD         password. Both or neither. With them, Lineup sends only over
+                               STARTTLS, except to a server on this machine (no default: none)
 `
 
 // config is shared by all commands.
 type config struct {
 	DB, Addr, BaseURL, SMTPAddr, From, ReplyTo, TrustedProxy string
-	BackupDir, KeyFile                                       string
+	BackupDir, KeyFile, TOTPKeyFile                          string
 }
 
 func env(key, def string) string {
@@ -138,6 +155,7 @@ func (c *config) flags(fs *flag.FlagSet) {
 	fs.StringVar(&c.TrustedProxy, "trusted-proxy", env("LINEUP_TRUSTED_PROXY", ""), "address of the proxy in front, whose X-Forwarded-For is trusted")
 	fs.StringVar(&c.BackupDir, "dir", env("LINEUP_BACKUP_DIR", "backups"), "directory for backups")
 	fs.StringVar(&c.KeyFile, "key", env("LINEUP_BACKUP_KEY_FILE", ""), "backup key file")
+	fs.StringVar(&c.TOTPKeyFile, "totp-key", env(envTOTPKey, ""), "key file sealing authenticator secrets")
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -151,14 +169,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var c config
 	c.flags(fs)
 	seedFile := "testdata/seed.json"
-	var from, to string
+	var from, to, newKey string
 	times := strings.Join(lineup.DefaultMorningTimes, ",")
 	switch cmd {
 	case "seed":
 		fs.StringVar(&seedFile, "file", seedFile, "seed file")
 	case "generate":
 		fs.StringVar(&times, "times", times, "start times of the 1st and 2nd services, HH:MM,HH:MM")
-	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit", "calendar", "totp", "backup":
+	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit", "calendar", "backup":
+	case "totp":
+		fs.StringVar(&newKey, "new-key", "", "rekey: the new key file")
 	case "restore":
 		fs.StringVar(&from, "backup", "", "the backup file to restore")
 		fs.StringVar(&to, "to", "", "the new database file to restore into (must not exist)")
@@ -173,6 +193,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	keygen := cmd == "backup" && len(args) > 0 && args[0] == "keygen"
 	if keygen {
 		args = args[1:]
+	}
+	// Likewise lineup totp rekey -new-key NEW; lineup totp -db F reset EMAIL
+	// still works.
+	var totpSub string
+	if cmd == "totp" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		totpSub, args = args[0], args[1:]
 	}
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -201,7 +227,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "calendar":
 		err = cmdCalendar(ctx, c, fs.Args(), stdout)
 	case "totp":
-		err = cmdTOTP(ctx, c, fs.Args(), stdout)
+		targs := fs.Args()
+		if totpSub != "" {
+			targs = append([]string{totpSub}, targs...)
+		}
+		err = cmdTOTP(ctx, c, targs, newKey, stdout)
 	case "backup":
 		err = cmdBackup(ctx, c, keygen, fs.Args(), stdout, stderr)
 	case "restore":
@@ -446,9 +476,23 @@ func cmdAlerts(ctx context.Context, c config, args []string, out io.Writer) erro
 // path when the last administrator has lost his phone and his recovery
 // codes (NFR-5). It needs the server, so it needs the server's own
 // two-step sign-in.
-func cmdTOTP(ctx context.Context, c config, args []string, out io.Writer) error {
-	if len(args) != 2 || args[0] != "reset" {
-		return errors.New("want: reset EMAIL")
+func cmdTOTP(ctx context.Context, c config, args []string, newKey string, out io.Writer) error {
+	switch {
+	case len(args) == 1 && args[0] == "keygen":
+		if c.TOTPKeyFile == "" {
+			return errors.New("give the new key file's path: -totp-key or " + envTOTPKey)
+		}
+		if err := keyfile.Generate(c.TOTPKeyFile); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "Made a new TOTP key, readable by you only. It needn't go in the break-glass envelope: "+
+			"if it is lost, reset each administrator's app (lineup totp reset EMAIL).")
+		return nil
+	case len(args) == 1 && args[0] == "rekey":
+		return cmdTOTPRekey(ctx, c, newKey, out)
+	case len(args) == 2 && args[0] == "reset":
+	default:
+		return errors.New("want: reset EMAIL, keygen, or rekey -new-key NEW")
 	}
 	d, err := db.OpenMigrated(ctx, c.DB)
 	if err != nil {
@@ -473,6 +517,71 @@ func cmdTOTP(ctx context.Context, c config, args []string, out io.Writer) error 
 	fmt.Fprintf(out, "Removed %s's authenticator app and recovery codes, and signed them out everywhere.\n"+
 		"At their next sign-in by email link they set up the app again.\n", p.Name)
 	return nil
+}
+
+// cmdTOTPRekey seals every authenticator secret again with a new key
+// (ACC-6), in one transaction: all or nothing.
+func cmdTOTPRekey(ctx context.Context, c config, newKey string, out io.Writer) error {
+	if newKey == "" {
+		return errors.New("give the new key file: -new-key NEW (make it first: lineup totp keygen -totp-key NEW)")
+	}
+	oldK, err := readTOTPKey(c.TOTPKeyFile)
+	if err != nil {
+		return err
+	}
+	newK, err := keyfile.Read(newKey, "-new-key")
+	if err != nil {
+		return fmt.Errorf("new TOTP key: %w", err)
+	}
+	if oldK == newK {
+		return errors.New("the new key is the same as the current one")
+	}
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	n, err := auth.Rekey(ctx, tx, totp.NewBox(oldK), totp.NewBox(newK))
+	if err != nil {
+		return fmt.Errorf("%w; nothing was changed", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Sealed %d authenticator apps with the new key. Now set %s to the new key file and restart Lineup;\n"+
+		"until then nobody can pass the app step. Then delete the old key file.\n", n, envTOTPKey)
+	return nil
+}
+
+// readTOTPKey reads the key sealing authenticator secrets (ACC-6).
+func readTOTPKey(path string) (keyfile.Key, error) {
+	k, err := keyfile.Read(path, envTOTPKey+" or -totp-key")
+	if err != nil {
+		return k, fmt.Errorf("TOTP key: %w (make one with: lineup totp keygen)", err)
+	}
+	return k, nil
+}
+
+// smtpAuth is the SMTP sender's credentials from the environment: both
+// or neither. They are never logged.
+func smtpAuth(addr string) (smtp.Auth, error) {
+	user, pass := os.Getenv(envSMTPUser), os.Getenv(envSMTPPassword)
+	if (user == "") != (pass == "") {
+		return nil, errors.New("set both " + envSMTPUser + " and " + envSMTPPassword + ", or neither")
+	}
+	if user == "" {
+		return nil, nil
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, fmt.Errorf("smtp address: %w", err)
+	}
+	return smtp.PlainAuth("", user, pass, host), nil
 }
 
 // cmdAudit lists the latest audit entries (ACC-8), newest first, names only.
@@ -520,16 +629,33 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	if topic != "" && !bounce.ValidTopic(topic) {
 		return errors.New(envSESTopic + " is not an SNS topic ARN")
 	}
+	// The key sealing administrators' authenticator secrets (ACC-6).
+	// Without it nobody could pass the app step, so serve doesn't start.
+	tk, err := readTOTPKey(c.TOTPKeyFile)
+	if err != nil {
+		return err
+	}
+	box := totp.NewBox(tk)
+	smtpCreds, err := smtpAuth(c.SMTPAddr)
+	if err != nil {
+		return err
+	}
 	d, err := db.OpenMigrated(ctx, c.DB)
 	if err != nil {
 		return err
 	}
 	defer d.Close()
+	if n, err := auth.SealedWithOther(ctx, d, box); err != nil {
+		return err
+	} else if n > 0 {
+		log.Error(fmt.Sprintf("%d authenticator apps were sealed with another TOTP key: those administrators can't pass the app step. "+
+			"Set %s to the key that sealed them, or reset each app (lineup totp reset EMAIL)", n, envTOTPKey))
+	}
 
 	w := &outbox.Worker{
 		DB:       d,
 		Renderer: notice.Composer{BaseURL: strings.TrimRight(c.BaseURL, "/")},
-		Senders:  map[string]outbox.Sender{outbox.Email: outbox.SMTPSender{Addr: c.SMTPAddr, From: *from, ReplyTo: *replyTo}},
+		Senders:  map[string]outbox.Sender{outbox.Email: outbox.SMTPSender{Addr: c.SMTPAddr, From: *from, ReplyTo: *replyTo, Auth: smtpCreds}},
 		Hold:     settings.Hold(d), // NFR-9
 		Unheld:   []string{notice.KindSignIn},
 		Log:      log,
@@ -551,7 +677,7 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	schedDone := make(chan error, 1)
 	go func() { schedDone <- sched.Loop(ctx, time.Minute) }()
 
-	site := &web.Server{DB: d, Log: log, BaseURL: strings.TrimRight(c.BaseURL, "/"), TrustedProxy: c.TrustedProxy}
+	site := &web.Server{DB: d, Log: log, TOTP: box, BaseURL: strings.TrimRight(c.BaseURL, "/"), TrustedProxy: c.TrustedProxy}
 	if topic != "" {
 		site.Bounces = &bounce.Verifier{TopicARN: topic}
 	}
@@ -566,6 +692,11 @@ func cmdServe(ctx context.Context, c config, logOut io.Writer) error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.ListenAndServe() }()
 	log.Info("lineup serving", "addr", c.Addr, "sign-in", strings.TrimRight(c.BaseURL, "/")+"/signin", "smtp", c.SMTPAddr)
+	if smtpCreds != nil {
+		log.Info("smtp auth on (STARTTLS required)")
+	} else {
+		log.Info("smtp auth off")
+	}
 	if site.Bounces == nil {
 		log.Info("bounce reports off: " + envSESTopic + " is not set")
 	} else {
@@ -598,6 +729,9 @@ const (
 	envHeartbeat       = "LINEUP_HEARTBEAT_URL"
 	envBackupHeartbeat = "LINEUP_BACKUP_HEARTBEAT_URL"
 	envSESTopic        = "LINEUP_SES_TOPIC_ARN"
+	envSMTPUser        = "LINEUP_SMTP_USER"
+	envSMTPPassword    = "LINEUP_SMTP_PASSWORD"
+	envTOTPKey         = "LINEUP_TOTP_KEY_FILE"
 )
 
 // cmdBackup makes one encrypted backup (NFR-3), or with "keygen" a new

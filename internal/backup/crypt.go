@@ -17,12 +17,11 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"strings"
+
+	"github.com/sfdeloach/lineup/internal/keyfile"
 )
 
 // The file format:
@@ -46,10 +45,10 @@ const (
 )
 
 // KeyLen is the key's length in bytes: AES-256.
-const KeyLen = 32
+const KeyLen = keyfile.Len
 
 // Key is a backup key.
-type Key [KeyLen]byte
+type Key = keyfile.Key
 
 var (
 	// ErrBadFile means the data isn't a backup, was changed, was cut
@@ -57,50 +56,20 @@ var (
 	ErrBadFile = errors.New("backup: not a Lineup backup, damaged, or made with another key")
 	// ErrKeyFile means the key file is missing, malformed or readable
 	// by others.
-	ErrKeyFile = errors.New("backup: bad key file")
+	ErrKeyFile = keyfile.ErrBad
 )
 
 // Keygen writes a new random key to path, readable by its owner only.
 // It never replaces an existing file.
-func Keygen(path string) error {
-	var k Key
-	if _, err := rand.Read(k[:]); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(f, hex.EncodeToString(k[:])); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
-}
+func Keygen(path string) error { return keyfile.Generate(path) }
 
 // ReadKey reads a key file written by Keygen: 64 hex digits. It refuses
 // a file that its group or others can read.
 func ReadKey(path string) (Key, error) {
-	var k Key
-	if path == "" {
-		return k, fmt.Errorf("%w: no key file given (LINEUP_BACKUP_KEY_FILE or -key)", ErrKeyFile)
-	}
-	st, err := os.Stat(path)
+	k, err := keyfile.Read(path, "LINEUP_BACKUP_KEY_FILE or -key")
 	if err != nil {
-		return k, fmt.Errorf("%w: %v", ErrKeyFile, errors.Unwrap(err))
+		return k, fmt.Errorf("backup: %w", err)
 	}
-	if st.Mode().Perm()&0o077 != 0 {
-		return k, fmt.Errorf("%w: it must be readable by its owner only (chmod 600)", ErrKeyFile)
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return k, fmt.Errorf("%w: %v", ErrKeyFile, errors.Unwrap(err))
-	}
-	raw, err := hex.DecodeString(strings.TrimSpace(string(b)))
-	if err != nil || len(raw) != KeyLen {
-		return k, fmt.Errorf("%w: want %d hex digits", ErrKeyFile, 2*KeyLen)
-	}
-	copy(k[:], raw)
 	return k, nil
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/db"
 	"github.com/sfdeloach/lineup/internal/flow"
+	"github.com/sfdeloach/lineup/internal/keyfile"
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/logging"
 	"github.com/sfdeloach/lineup/internal/notice"
@@ -118,7 +119,7 @@ func TestEndToEnd(t *testing.T) {
 	}
 	defer d.Close()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := httptest.NewServer((&web.Server{DB: d, Log: quiet}).Handler())
+	srv := httptest.NewServer((&web.Server{TOTP: totp.NewBox(keyfile.Key{3}), DB: d, Log: quiet}).Handler())
 	defer srv.Close()
 	rec := &recorder{}
 	w := &outbox.Worker{DB: d, Renderer: notice.Composer{BaseURL: srv.URL},
@@ -298,7 +299,7 @@ func TestLogHygiene(t *testing.T) {
 	defer d.Close()
 	buf := &syncBuffer{}
 	log := logging.New(buf)
-	srv := httptest.NewServer((&web.Server{DB: d, Log: log}).Handler())
+	srv := httptest.NewServer((&web.Server{TOTP: totp.NewBox(keyfile.Key{3}), DB: d, Log: log}).Handler())
 	defer srv.Close()
 	rec := &rejecting{addr: "elder.able@example.org"}
 	w := &outbox.Worker{DB: d, Renderer: notice.Composer{BaseURL: srv.URL},
@@ -413,7 +414,7 @@ func TestScheduledEndToEnd(t *testing.T) {
 	clock := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC) // day −12
 	now := func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
 	quiet := slog.New(slog.DiscardHandler)
-	srv := httptest.NewServer((&web.Server{DB: d, Now: now, Log: quiet}).Handler())
+	srv := httptest.NewServer((&web.Server{TOTP: totp.NewBox(keyfile.Key{3}), DB: d, Now: now, Log: quiet}).Handler())
 	defer srv.Close()
 	rec := &recorder{}
 	w := &outbox.Worker{DB: d, Renderer: notice.Composer{BaseURL: srv.URL, Now: now},
@@ -571,9 +572,23 @@ func TestCLISettings(t *testing.T) {
 }
 
 // serve starts, answers, and shuts down cleanly when cancelled.
+// withTOTPKey makes a TOTP key file and points serve at it.
+func withTOTPKey(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "totp.key")
+	if err := keyfile.Generate(path); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(envTOTPKey, path)
+	return path
+}
+
 func TestServeStartsAndStops(t *testing.T) {
 	t.Setenv(envHeartbeat, "")
 	t.Setenv(envSESTopic, "")
+	t.Setenv(envSMTPUser, "")
+	t.Setenv(envSMTPPassword, "")
+	withTOTPKey(t)
 	dbPath := filepath.Join(t.TempDir(), "lineup.db")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int)
@@ -607,7 +622,7 @@ func TestServeStartsAndStops(t *testing.T) {
 		t.Fatal("serve did not stop")
 	}
 	for _, want := range []string{"heartbeat off: LINEUP_HEARTBEAT_URL is not set", "bounce reports off: LINEUP_SES_TOPIC_ARN is not set",
-		"lineup stopped"} {
+		"smtp auth off", "lineup stopped"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("log lacks %q:\n%s", want, out.String())
 		}
@@ -633,6 +648,7 @@ func TestServePingsHeartbeat(t *testing.T) {
 	hb := httptest.NewServer(p)
 	defer hb.Close()
 	t.Setenv(envHeartbeat, hb.URL+pingPath)
+	withTOTPKey(t)
 	dbPath := filepath.Join(t.TempDir(), "lineup.db")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int)
@@ -715,8 +731,8 @@ func TestCLITOTPReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Exec(`INSERT INTO totp (staff_id, secret, created_at, confirmed_at)
-		SELECT id, zeroblob(20), 'x', 'x' FROM staff WHERE name = 'Admin Avery'`); err != nil {
+	if _, err := d.Exec(`INSERT INTO totp (staff_id, sealed, created_at, confirmed_at)
+		SELECT id, zeroblob(57), 'x', 'x' FROM staff WHERE name = 'Admin Avery'`); err != nil {
 		t.Fatal(err)
 	}
 	code, out := cli(t, "totp", "-db", dbPath, "reset", "ADMIN.AVERY@example.org")

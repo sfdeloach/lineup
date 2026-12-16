@@ -55,8 +55,12 @@ go run ./cmd/lineup seed                 # invented people from testdata/seed.js
 go run ./cmd/lineup calendar 2027        # the year's Communion dates (nothing changes)
 go run ./cmd/lineup generate 2027-01-03  # both morning services now, Team A roster
 go run ./cmd/lineup publish 2027-01-03   # queue one email per assigned man
-go run ./cmd/lineup serve                # web pages + email delivery
+go run ./cmd/lineup totp keygen -totp-key totp.local.key  # once: the key sealing authenticator secrets
+LINEUP_TOTP_KEY_FILE=totp.local.key go run ./cmd/lineup serve  # web pages + email delivery
 ```
+
+`serve` won't start without the TOTP key (see Secrets on the server
+below). `*.local.*` files are git-ignored.
 
 You don't need `generate` in normal use. `serve` generates each
 service's draft lineup from the calendar on its own, 14 days before the
@@ -125,6 +129,9 @@ The settings, pause switch and alerts are on the admin screens too.
     the first sign-in Lineup shows a setup key (and a link that adds it
     to the app on a phone), asks for a code to check it, then shows 10
     one-use recovery codes to print. Five wrong codes sign you out.
+    The app's secret is stored sealed with the TOTP key file; with a
+    wrong or missing key the code page says so and nobody gets past it
+    (recovery codes still work).
   - Officers and viewers stay signed in for 30 days without use (90 at
     most); an administrator past the code step for 2 hours without use
     (12 at most).
@@ -482,6 +489,108 @@ about an hour, since older posts are refused. Lineup needs no AWS
 credentials for this, and no AWS library: the checks use Go's standard
 library.
 
+### Secrets on the server
+
+Every secret is either in one environment file or in a key file, never
+in a flag (flags show in the process list), a log or this repository
+(NFR-14). Each is held by the church (NFR-5):
+
+| Secret                                   | Where                                                                    | Break-glass envelope       |
+| ---------------------------------------- | ------------------------------------------------------------------------ | -------------------------- |
+| SMTP user and password (SES)             | `LINEUP_SMTP_USER`, `LINEUP_SMTP_PASSWORD` in `/etc/lineup/env`          | the AWS account's sign-in  |
+| Heartbeat ping URLs                      | `LINEUP_HEARTBEAT_URL`, `LINEUP_BACKUP_HEARTBEAT_URL` in `/etc/lineup/env` | the monitoring account's   |
+| SES topic ARN                            | `LINEUP_SES_TOPIC_ARN` in `/etc/lineup/env`                              | —                          |
+| Backup key                               | a file owned by `lineup`, 0600; its path in `LINEUP_BACKUP_KEY_FILE`     | **yes**, a copy of the key |
+| TOTP key (seals authenticator secrets)   | a file owned by `lineup`, 0600; its path in `LINEUP_TOTP_KEY_FILE`       | no (see below)             |
+
+`/etc/lineup/env` is owned by root, mode 0600, and read by systemd
+(`EnvironmentFile=`), so the service sees the values but its user can't
+read the file. Lineup refuses a key file its group or others can read,
+and never writes a new key over an existing file. A sketch, with
+placeholders (the real units are set up in Stage 8):
+
+```ini
+# /etc/lineup/env  (root:root, 0600)
+LINEUP_DB=/var/lib/lineup/lineup.db
+LINEUP_BASE_URL=https://<lineup host>
+LINEUP_TRUSTED_PROXY=127.0.0.1
+LINEUP_SMTP_ADDR=email-smtp.<region>.amazonaws.com:587
+LINEUP_SMTP_USER=<SES SMTP user name>
+LINEUP_SMTP_PASSWORD=<SES SMTP password>
+LINEUP_BACKUP_KEY_FILE=/var/lib/lineup/keys/backup.key
+LINEUP_TOTP_KEY_FILE=/var/lib/lineup/keys/totp.key
+LINEUP_HEARTBEAT_URL=https://<ping service>/<uuid>
+LINEUP_BACKUP_HEARTBEAT_URL=https://<ping service>/<uuid>
+LINEUP_SES_TOPIC_ARN=arn:aws:sns:<region>:<account>:<topic>
+
+# /etc/systemd/system/lineup.service
+[Service]
+User=lineup
+EnvironmentFile=/etc/lineup/env
+ExecStart=/usr/local/bin/lineup serve
+Restart=on-failure
+```
+
+**SMTP.** With `LINEUP_SMTP_USER` and `LINEUP_SMTP_PASSWORD` set (both
+or neither, or `serve` won't start), Lineup signs in to the SMTP server
+and sends the credentials only after STARTTLS with a certificate the
+system trusts; a server that doesn't offer STARTTLS gets nothing, unless
+it is on the same machine. `serve` logs "smtp auth on (STARTTLS
+required)" or "smtp auth off", never the user name or password. A
+refused sign-in is logged with its code only.
+
+**The TOTP key.** Administrators' authenticator secrets are sealed in
+the database with AES-256-GCM and this key, each bound to its person,
+so the database or a backup alone can't make codes. `serve` won't start
+without it. If some apps were sealed with another key, `serve` starts
+and logs an error with their number, and those administrators see a
+page saying their app can't be checked. The key isn't in the envelope:
+losing it costs each administrator setting up the app again.
+
+Rotating each secret:
+
+- **SMTP credentials:** make a new SMTP user in SES, put it in
+  `/etc/lineup/env`, restart `lineup`, check a message goes, then delete
+  the old user.
+- **Ping URLs:** make new checks (or regenerate the URLs), edit the env
+  file, restart.
+- **Backup key:** `lineup backup keygen -key NEW`, point
+  `LINEUP_BACKUP_KEY_FILE` at it. Keep the old key, and its envelope
+  copy, until the last backup made with it is older than `records_days`;
+  restore those with `-key OLD`.
+- **TOTP key:**
+
+  ```sh
+  lineup totp keygen -totp-key /var/lib/lineup/keys/totp-new.key
+  lineup totp rekey -new-key /var/lib/lineup/keys/totp-new.key  # all apps, or none
+  # point LINEUP_TOTP_KEY_FILE at the new file, restart lineup, delete the old file
+  ```
+
+- **TOTP key lost** (or a restore onto a new server): `lineup totp
+  keygen`, then `lineup totp reset EMAIL` for each administrator; each
+  sets up the app at his next sign-in.
+
+### Keeping it patched
+
+GitHub Actions (`.github/workflows/ci.yml`) run gofmt, `go vet`, the
+tests with the race detector, `govulncheck` and gitleaks (the whole
+history) on every push and pull request, and every Monday. The weekly
+run uses the latest Go patch release, so a newly published vulnerability
+in Go or a module fails it with no code change. GitHub emails a failed
+scheduled run to whoever last changed its schedule line, so that should
+be the church's account (Stage 8). Dependabot (`.github/dependabot.yml`)
+proposes Go module and action updates weekly, one pull request each;
+nothing merges on its own. The actions are pinned by commit.
+
+Before each deploy, and when GitHub reports a finding:
+
+```sh
+go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+```
+
+A finding names the module or Go release to move to: update it
+(`go get module@version`, or a newer Go), run the tests, deploy.
+
 ### Tests
 
 ```sh
@@ -489,6 +598,10 @@ go test ./...
 # Also send a real message to Mailpit:
 LINEUP_MAILPIT=localhost:1025 LINEUP_MAILPIT_API=http://localhost:8025 go test ./internal/outbox -run Mailpit
 ```
+
+One outbox test listens briefly on this machine's LAN address, to check
+that SMTP credentials never go to a server off the machine without TLS;
+it is skipped where there is none.
 
 ### Pre-commit hook
 

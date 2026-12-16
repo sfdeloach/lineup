@@ -10,9 +10,13 @@ import (
 	"github.com/sfdeloach/lineup/internal/audit"
 	"github.com/sfdeloach/lineup/internal/auth"
 	"github.com/sfdeloach/lineup/internal/dbtest"
+	"github.com/sfdeloach/lineup/internal/keyfile"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/totp"
 )
+
+// testBox is a Box with a fixed key, different for each n.
+func testBox(n byte) *totp.Box { return totp.NewBox(keyfile.Key{n}) }
 
 func inTx(t *testing.T, d *sql.DB, fn func(*sql.Tx)) {
 	t.Helper()
@@ -31,25 +35,26 @@ func TestEnrolAndCodes(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.Seeded(t)
 	avery := person.StaffRef(staffID(t, d, "Admin Avery"))
+	box := testBox(1)
 
 	if ok, _ := auth.Enrolled(ctx, d, avery); ok {
 		t.Fatal("enrolled before starting")
 	}
-	first, err := auth.StartEnrol(ctx, d, avery, now)
+	first, err := auth.StartEnrol(ctx, d, box, avery, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, err := auth.StartEnrol(ctx, d, avery, now) // starting again replaces it
+	secret, err := auth.StartEnrol(ctx, d, box, avery, now) // starting again replaces it
 	if err != nil || string(secret) == string(first) {
 		t.Fatalf("restart: %v", err)
 	}
-	if got, ok, _ := auth.Pending(ctx, d, avery); !ok || string(got) != string(secret) {
+	if got, ok, _ := auth.Pending(ctx, d, box, avery); !ok || string(got) != string(secret) {
 		t.Error("pending secret not the latest")
 	}
 	// A code from the first secret, or a wrong code, doesn't confirm it.
 	inTx(t, d, func(tx *sql.Tx) {
 		for _, bad := range []string{totp.Code(first, now), "000000"} {
-			if _, ok, err := auth.ConfirmEnrol(ctx, tx, avery, bad, now); ok || err != nil {
+			if _, ok, err := auth.ConfirmEnrol(ctx, tx, box, avery, bad, now); ok || err != nil {
 				t.Errorf("%q confirmed: %v", bad, err)
 			}
 		}
@@ -57,7 +62,7 @@ func TestEnrolAndCodes(t *testing.T) {
 	var codes []string
 	inTx(t, d, func(tx *sql.Tx) {
 		var ok bool
-		codes, ok, err = auth.ConfirmEnrol(ctx, tx, avery, totp.Code(secret, now), now)
+		codes, ok, err = auth.ConfirmEnrol(ctx, tx, box, avery, totp.Code(secret, now), now)
 		if !ok || err != nil || len(codes) != totp.RecoveryCount {
 			t.Fatalf("confirm: %v %v %d", ok, err, len(codes))
 		}
@@ -65,19 +70,19 @@ func TestEnrolAndCodes(t *testing.T) {
 	if ok, _ := auth.Enrolled(ctx, d, avery); !ok {
 		t.Fatal("not enrolled")
 	}
-	if _, err := auth.StartEnrol(ctx, d, avery, now); !errors.Is(err, auth.ErrEnrolled) {
+	if _, err := auth.StartEnrol(ctx, d, box, avery, now); !errors.Is(err, auth.ErrEnrolled) {
 		t.Errorf("enrolling twice: %v", err)
 	}
 
 	// The code used to confirm doesn't work again; the next one does, once.
-	if ok, _ := auth.CheckCode(ctx, d, avery, totp.Code(secret, now), now); ok {
+	if ok, _ := auth.CheckCode(ctx, d, box, avery, totp.Code(secret, now), now); ok {
 		t.Error("the confirming code worked again")
 	}
 	later := now.Add(totp.Period)
-	if ok, _ := auth.CheckCode(ctx, d, avery, totp.Code(secret, later), later); !ok {
+	if ok, _ := auth.CheckCode(ctx, d, box, avery, totp.Code(secret, later), later); !ok {
 		t.Error("the next code refused")
 	}
-	if ok, _ := auth.CheckCode(ctx, d, avery, totp.Code(secret, later), later); ok {
+	if ok, _ := auth.CheckCode(ctx, d, box, avery, totp.Code(secret, later), later); ok {
 		t.Error("a code worked twice")
 	}
 

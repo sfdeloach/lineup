@@ -259,8 +259,10 @@ func (s *Server) signinUse(w http.ResponseWriter, r *http.Request) {
 		}
 		next = withNext("/signin/code", l.Next)
 		if !enrolled {
-			if _, err := auth.StartEnrol(ctx, tx, l.Person, now); err != nil {
-				s.serverError(w, r, err)
+			if _, err := auth.StartEnrol(ctx, tx, s.TOTP, l.Person, now); err != nil {
+				if !s.keyTrouble(w, r, l.Person, false, err) {
+					s.serverError(w, r, err)
+				}
 				return
 			}
 			next = withNext("/signin/enrol", l.Next)
@@ -304,6 +306,45 @@ func (s *Server) mfaGate(w http.ResponseWriter, r *http.Request, wantEnrolled bo
 	return true
 }
 
+// keyGate shows the key-trouble page, before a code is typed, when the
+// server's TOTP key can't open the administrator's app. enrolled says
+// whether he has one (so recovery codes to offer). It reports whether
+// the page should go on.
+func (s *Server) keyGate(w http.ResponseWriter, r *http.Request, enrolled bool) bool {
+	p := user(r).Person.Ref
+	err := auth.CheckKey(r.Context(), s.DB, s.TOTP, p)
+	if err == nil {
+		return true
+	}
+	if !s.keyTrouble(w, r, p, enrolled, err) {
+		s.serverError(w, r, err)
+	}
+	return false
+}
+
+// keyTrouble answers 503 with a page saying what to do when err means
+// the server has no TOTP key, or a key that didn't seal this person's
+// app (ACC-6). Nobody is let through. It reports whether it answered.
+// The log names the person by reference only.
+func (s *Server) keyTrouble(w http.ResponseWriter, r *http.Request, p person.Ref, enrolled bool, err error) bool {
+	if !errors.Is(err, auth.ErrNoKey) && !errors.Is(err, totp.ErrOtherKey) && !errors.Is(err, totp.ErrSealed) {
+		return false
+	}
+	s.log().Error("authenticator app can't be checked: wrong or missing TOTP key", "who", p.String(), "err", err)
+	m := &accountMessage{Page: s.page(r, "Your authenticator app can't be checked", ""),
+		Body: "Lineup can't check authenticator apps on this server just now, so you can't finish signing in with one. " +
+			"Another administrator can reset your app, or someone with access to the server can run 'lineup totp reset' " +
+			"with your address; you then set it up again at your next sign-in."}
+	if enrolled {
+		m.Body = "Lineup can't check your authenticator app on this server just now. You can still use one of your printed recovery codes. " +
+			"Otherwise another administrator can reset your app, or someone with access to the server can run 'lineup totp reset' " +
+			"with your address; you then set it up again at your next sign-in."
+		m.LinkHref, m.LinkText = "/signin/recovery", "Use a recovery code"
+	}
+	s.renderAdmin(w, r, http.StatusServiceUnavailable, "account-message", m)
+	return true
+}
+
 // codeData is the page for an app code or a recovery code.
 type codeData struct {
 	Page
@@ -311,7 +352,7 @@ type codeData struct {
 }
 
 func (s *Server) codePage(w http.ResponseWriter, r *http.Request) {
-	if s.mfaGate(w, r, true) {
+	if s.mfaGate(w, r, true) && s.keyGate(w, r, true) {
 		s.renderAdmin(w, r, http.StatusOK, "signin-code", &codeData{Page: s.page(r, "Enter your code", ""),
 			Next: auth.SafeNext(r.URL.Query().Get("next"))})
 	}
@@ -374,7 +415,7 @@ func (s *Server) codeSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Bad request", http.StatusBadRequest)
 		return
 	}
-	if !s.mfaGate(w, r, true) {
+	if !s.mfaGate(w, r, true) || !s.keyGate(w, r, true) {
 		return
 	}
 	d := &codeData{Page: s.page(r, "Enter your code", ""), Next: auth.SafeNext(f.Get("next"))}
@@ -389,14 +430,16 @@ func (s *Server) codeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	var ok bool
 	err = inTx(r, s.DB, func(tx *sql.Tx) error {
-		if ok, err = auth.CheckCode(r.Context(), tx, user(r).Person.Ref, f.Get("code"), s.now()); err != nil || !ok {
+		if ok, err = auth.CheckCode(r.Context(), tx, s.TOTP, user(r).Person.Ref, f.Get("code"), s.now()); err != nil || !ok {
 			return err
 		}
 		r, err = s.pass(r, tx)
 		return err
 	})
 	if err != nil {
-		s.serverError(w, r, err)
+		if !s.keyTrouble(w, r, user(r).Person.Ref, true, err) {
+			s.serverError(w, r, err)
+		}
 		return
 	}
 	if !ok {
@@ -473,12 +516,14 @@ type enrolData struct {
 }
 
 func (s *Server) enrolPage(w http.ResponseWriter, r *http.Request) {
-	if !s.mfaGate(w, r, false) {
+	if !s.mfaGate(w, r, false) || !s.keyGate(w, r, false) {
 		return
 	}
 	d, err := s.enrolData(r, r.URL.Query().Get("next"))
 	if err != nil {
-		s.serverError(w, r, err)
+		if !s.keyTrouble(w, r, user(r).Person.Ref, false, err) {
+			s.serverError(w, r, err)
+		}
 		return
 	}
 	s.renderAdmin(w, r, http.StatusOK, "signin-enrol", d)
@@ -487,7 +532,7 @@ func (s *Server) enrolPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) enrolData(r *http.Request, next string) (*enrolData, error) {
 	u := user(r)
 	d := &enrolData{Page: s.page(r, "Set up your authenticator app", ""), Next: auth.SafeNext(next)}
-	secret, ok, err := auth.Pending(r.Context(), s.DB, u.Person.Ref)
+	secret, ok, err := auth.Pending(r.Context(), s.DB, s.TOTP, u.Person.Ref)
 	if err != nil || !ok {
 		return d, err
 	}
@@ -501,8 +546,10 @@ func (s *Server) enrolStart(w http.ResponseWriter, r *http.Request) {
 	if !s.mfaGate(w, r, false) {
 		return
 	}
-	if _, err := auth.StartEnrol(r.Context(), s.DB, user(r).Person.Ref, s.now()); err != nil {
-		s.serverError(w, r, err)
+	if _, err := auth.StartEnrol(r.Context(), s.DB, s.TOTP, user(r).Person.Ref, s.now()); err != nil {
+		if !s.keyTrouble(w, r, user(r).Person.Ref, false, err) {
+			s.serverError(w, r, err)
+		}
 		return
 	}
 	http.Redirect(w, r, withNext("/signin/enrol", r.PostForm.Get("next")), http.StatusSeeOther)
@@ -521,12 +568,14 @@ func (s *Server) enrolSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Bad request", http.StatusBadRequest)
 		return
 	}
-	if !s.mfaGate(w, r, false) {
+	if !s.mfaGate(w, r, false) || !s.keyGate(w, r, false) {
 		return
 	}
 	d, err := s.enrolData(r, f.Get("next"))
 	if err != nil {
-		s.serverError(w, r, err)
+		if !s.keyTrouble(w, r, user(r).Person.Ref, false, err) {
+			s.serverError(w, r, err)
+		}
 		return
 	}
 	if d.Secret == "" { // nothing being set up: start again
@@ -545,14 +594,16 @@ func (s *Server) enrolSubmit(w http.ResponseWriter, r *http.Request) {
 	var codes []string
 	var ok bool
 	err = inTx(r, s.DB, func(tx *sql.Tx) error {
-		if codes, ok, err = auth.ConfirmEnrol(r.Context(), tx, user(r).Person.Ref, f.Get("code"), s.now()); err != nil || !ok {
+		if codes, ok, err = auth.ConfirmEnrol(r.Context(), tx, s.TOTP, user(r).Person.Ref, f.Get("code"), s.now()); err != nil || !ok {
 			return err
 		}
 		r, err = s.pass(r, tx)
 		return err
 	})
 	if err != nil {
-		s.serverError(w, r, err)
+		if !s.keyTrouble(w, r, user(r).Person.Ref, false, err) {
+			s.serverError(w, r, err)
+		}
 		return
 	}
 	if !ok {
