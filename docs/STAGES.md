@@ -34,8 +34,9 @@ This is the overall plan Lineup follows, from describing the problem to handing 
 
   6. Bounce reports (stage7-06): SES reports bounces and complaints through SNS to a signed-only route on `serve` (signatures checked with the standard library, topic pinned in the environment), matched to the outbox by the SES message ID, and raised in the failed-message alert (NOT-9). A permanent bounce or a complaint stops email to that person until his address changes or the administrator resumes it. The SES account, SNS topic and subscription are set up in Stage 8.
 
-  Remaining, about two sessions (estimated 2026-12-09), plus the CRC-2 stopwatch test on three officers' phones:
-  - secrets on the server (the backup key, the env file, TOTP secrets encrypted at rest) and updates (`govulncheck`, Dependabot);
+  7. Secrets and updates (stage7-07): strings (SMTP credentials for SES, heartbeat URLs, the SES topic) in one root-only environment file read by systemd, and two owner-only key files: the backup key (copy in the envelope) and a new TOTP key that seals authenticator secrets in the database (not in the envelope; `lineup totp rekey` rotates it, `lineup totp reset` recovers from losing it). Lineup sends SMTP credentials only over STARTTLS. GitHub Actions run gofmt, vet, the race tests, `govulncheck` and gitleaks on every push and weekly; Dependabot proposes module and action updates (ACC-6, NFR-4, NFR-5, NFR-14).
+
+  Remaining, about one session (estimated 2026-12-16), plus the CRC-2 stopwatch test on three officers' phones:
   - importing the officer list before real data goes in (OFF-10).
 
 - **Stage 8** (running it long term and handoff): not started. The runbook (NFR-11) is written against the real admin screens.
