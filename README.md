@@ -32,7 +32,7 @@ positions, and fill openings.
 
 ## Stack
 
-Go (standard library, `html/template`), HTMX, SQLite, Caddy and systemd,
+Go (standard library, `html/template`), plain HTML forms, SQLite, Caddy and systemd,
 hosted on AWS Lightsail, with email through Amazon SES. See
 [the Stage 4 decision record](docs/decisions/0001-stage-4-solution-and-stack.md)
 for the reasons behind each choice.
