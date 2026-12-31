@@ -106,6 +106,11 @@ func newFx(t *testing.T, date string) *fx {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Made well before any job is due, whatever today's date: a service
+	// added after its jobs were due is never late.
+	if _, err := d.Exec(`UPDATE services SET created_at = '2026-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
 	f := &fx{d: d, services: ss, clk: &clock{}, stubs: &stubs{}}
 	f.s = &scheduler.Scheduler{DB: d, Runs: f.stubs.runs(), Now: f.clk.Now, Log: quiet}
 	return f
