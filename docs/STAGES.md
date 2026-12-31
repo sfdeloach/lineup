@@ -36,8 +36,9 @@ This is the overall plan Lineup follows, from describing the problem to handing 
 
   7. Secrets and updates (stage7-07): strings (SMTP credentials for SES, heartbeat URLs, the SES topic) in one root-only environment file read by systemd, and two owner-only key files: the backup key (copy in the envelope) and a new TOTP key that seals authenticator secrets in the database (not in the envelope; `lineup totp rekey` rotates it, `lineup totp reset` recovers from losing it). Lineup sends SMTP credentials only over STARTTLS. GitHub Actions run gofmt, vet, the race tests, `govulncheck` and gitleaks on every push and weekly; Dependabot proposes module and action updates (ACC-6, NFR-4, NFR-5, NFR-14).
 
-  Remaining, about one session (estimated 2026-12-16), plus the CRC-2 stopwatch test on three officers' phones:
-  - importing the officer list before real data goes in (OFF-10).
+  8. Loading the officer list (stage7-08): `lineup officers check` and `lineup officers import` load the real officers once from a CSV file with the export's columns, all or nothing, and `lineup admin` makes the first administrator (OFF-10, ACC-3). Loading the real file is part of Stage 8.
+
+  Remaining before Stage 8: the CRC-2 stopwatch test on three officers' phones.
 
 - **Stage 8** (running it long term and handoff): not started. The runbook (NFR-11) is written against the real admin screens.
 
