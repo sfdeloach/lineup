@@ -1,6 +1,8 @@
 // Command lineup runs Lineup.
 //
 //	lineup seed     [-file testdata/seed.json]  load officers and base rosters into an empty database
+//	lineup officers check|import FILE           check the real officer list (CSV), or load it, once (OFF-10)
+//	lineup admin    [-name NAME] EMAIL          make someone an administrator, such as the first (ACC-3)
 //	lineup generate [-times 09:30,11:00] DATE   build the morning services for DATE (YYYY-MM-DD)
 //	lineup publish  DATE                        publish DATE's services and queue each man's email
 //	lineup serve                                serve the web pages, run scheduled jobs, deliver email
@@ -48,12 +50,14 @@ import (
 	"net/smtp"
 	"os"
 	"os/signal"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
+	"github.com/sfdeloach/lineup/internal/access"
 	"github.com/sfdeloach/lineup/internal/admin"
 	"github.com/sfdeloach/lineup/internal/alert"
 	"github.com/sfdeloach/lineup/internal/audit"
@@ -68,11 +72,14 @@ import (
 	"github.com/sfdeloach/lineup/internal/lineup"
 	"github.com/sfdeloach/lineup/internal/logging"
 	"github.com/sfdeloach/lineup/internal/notice"
+	"github.com/sfdeloach/lineup/internal/officer"
 	"github.com/sfdeloach/lineup/internal/outbox"
 	"github.com/sfdeloach/lineup/internal/person"
 	"github.com/sfdeloach/lineup/internal/scheduler"
 	"github.com/sfdeloach/lineup/internal/seed"
 	"github.com/sfdeloach/lineup/internal/settings"
+	"github.com/sfdeloach/lineup/internal/sheet"
+	"github.com/sfdeloach/lineup/internal/staff"
 	"github.com/sfdeloach/lineup/internal/totp"
 	"github.com/sfdeloach/lineup/internal/web"
 )
@@ -87,6 +94,11 @@ const usage = `usage: lineup <command> [flags]
 
 commands:
   seed      load officers and base rosters into an empty database
+  officers  load the real officer list from a CSV file, once, into a database with no officers:
+            lineup officers import FILE
+            list every problem in the file first, changing nothing: lineup officers check FILE
+  admin     make an officer or staff member an administrator: lineup admin EMAIL
+            add a staff member as an administrator: lineup admin -name "NAME" EMAIL
   calendar  list a year's Communion dates as they stand: lineup calendar 2027
   generate  build the morning services for a date by hand: lineup generate 2027-01-03
             (serve generates them from the calendar 14 days ahead on its own)
@@ -169,14 +181,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var c config
 	c.flags(fs)
 	seedFile := "testdata/seed.json"
-	var from, to, newKey string
+	var from, to, newKey, name string
 	times := strings.Join(lineup.DefaultMorningTimes, ",")
 	switch cmd {
 	case "seed":
 		fs.StringVar(&seedFile, "file", seedFile, "seed file")
 	case "generate":
 		fs.StringVar(&times, "times", times, "start times of the 1st and 2nd services, HH:MM,HH:MM")
-	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit", "calendar", "backup":
+	case "publish", "serve", "settings", "pause", "resume", "jobs", "alerts", "audit", "calendar", "backup", "officers":
+	case "admin":
+		fs.StringVar(&name, "name", "", "add a staff member with this name")
 	case "totp":
 		fs.StringVar(&newKey, "new-key", "", "rekey: the new key file")
 	case "restore":
@@ -194,18 +208,27 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if keygen {
 		args = args[1:]
 	}
-	// Likewise lineup totp rekey -new-key NEW; lineup totp -db F reset EMAIL
-	// still works.
-	var totpSub string
-	if cmd == "totp" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		totpSub, args = args[0], args[1:]
+	// Likewise lineup totp rekey -new-key NEW and lineup officers check
+	// -db F FILE; lineup totp -db F reset EMAIL still works.
+	var sub string
+	if (cmd == "totp" || cmd == "officers") && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sub, args = args[0], args[1:]
 	}
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 
+	subArgs := fs.Args()
+	if sub != "" {
+		subArgs = append([]string{sub}, subArgs...)
+	}
+
 	var err error
 	switch cmd {
+	case "officers":
+		err = cmdOfficers(ctx, c, subArgs, stdout)
+	case "admin":
+		err = cmdAdmin(ctx, c, name, fs.Args(), stdout)
 	case "seed":
 		err = cmdSeed(ctx, c, seedFile, stdout)
 	case "generate":
@@ -227,11 +250,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "calendar":
 		err = cmdCalendar(ctx, c, fs.Args(), stdout)
 	case "totp":
-		targs := fs.Args()
-		if totpSub != "" {
-			targs = append([]string{totpSub}, targs...)
-		}
-		err = cmdTOTP(ctx, c, targs, newKey, stdout)
+		err = cmdTOTP(ctx, c, subArgs, newKey, stdout)
 	case "backup":
 		err = cmdBackup(ctx, c, keygen, fs.Args(), stdout, stderr)
 	case "restore":
@@ -309,6 +328,122 @@ func cmdSeed(ctx context.Context, c config, file string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "Seeded %s from %s.\n", c.DB, file)
+	return nil
+}
+
+// cmdOfficers checks the real officer list, or loads it (OFF-10). What
+// it prints never names anyone or repeats a cell: line numbers, columns
+// and counts only.
+func cmdOfficers(ctx context.Context, c config, args []string, out io.Writer) error {
+	if len(args) != 2 || (args[0] != "check" && args[0] != "import") {
+		return errors.New("want: check FILE, or import FILE")
+	}
+	checkOnly := args[0] == "check"
+	f, err := os.Open(args[1])
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	rows, ps, err := sheet.Read(f)
+	if err != nil {
+		return err
+	}
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	// Rows with problems of their own can't be tried against the database.
+	bad := map[int]bool{}
+	for _, p := range ps {
+		bad[p.Line] = true
+	}
+	var good []sheet.Row
+	for _, r := range rows {
+		if !bad[r.Line] {
+			good = append(good, r)
+		}
+	}
+	more, err := admin.ImportOfficers(ctx, d, admin.Actor{By: actorCLI}, good, checkOnly || len(ps) > 0, time.Now())
+	if err != nil {
+		return err
+	}
+	if ps = append(ps, more...); len(ps) > 0 {
+		sort.SliceStable(ps, func(i, j int) bool { return ps[i].Line < ps[j].Line })
+		for _, p := range ps {
+			fmt.Fprintln(out, p)
+		}
+		return fmt.Errorf("%d to fix; nothing was loaded", len(ps))
+	}
+	var te, re, a, b, inactive int
+	for _, r := range rows {
+		switch o := r.Officer; {
+		case o.Office == officer.TE:
+			te++
+		case o.Office == officer.RE:
+			re++
+		case o.Team == "A":
+			a++
+		default:
+			b++
+		}
+		if !r.Officer.Active {
+			inactive++
+		}
+	}
+	fmt.Fprintf(out, "Officers: %d. Pastors (TE): %d. Elders (RE): %d. Deacons: %d on Team A, %d on Team B. Inactive: %d.\n",
+		len(rows), te, re, a, b, inactive)
+	if checkOnly {
+		fmt.Fprintln(out, "No problems found. Nothing was loaded: to load them, run lineup officers import with the same file.")
+		return nil
+	}
+	fmt.Fprintln(out, "Loaded. The evening rotation starts in the file's order; change it on the Rotation screen.\n"+
+		"Now delete the file: it holds everyone's contact details.")
+	return nil
+}
+
+// cmdAdmin makes someone an administrator (ACC-3): how a new database
+// gets its first, and the way back in if the only one can't sign in.
+func cmdAdmin(ctx context.Context, c config, name string, args []string, out io.Writer) error {
+	if len(args) != 1 {
+		return errors.New(`want: EMAIL, or -name "NAME" EMAIL to add a staff member`)
+	}
+	d, err := db.OpenMigrated(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	by, now := admin.Actor{By: actorCLI}, time.Now()
+	p, err := person.ByEmail(ctx, d, args[0])
+	switch {
+	case errors.Is(err, person.ErrNotFound) && name == "":
+		return errors.New(`nobody in Lineup has that address; to add a staff member, give -name "NAME"`)
+	case errors.Is(err, person.ErrNotFound):
+		s, err := admin.AddAdmin(ctx, d, by, staff.Staff{Name: name, Email: args[0]}, now)
+		if err != nil {
+			return err
+		}
+		p.Name = s.Name
+	case err != nil:
+		return err
+	case name != "":
+		return errors.New("someone in Lineup already has that address; to make them an administrator, leave out -name")
+	case !p.Active:
+		return fmt.Errorf("%s is inactive; reactivate them first", p.Name)
+	default:
+		has, err := access.Has(ctx, d, p.Ref, access.Admin)
+		if err != nil {
+			return err
+		}
+		if has {
+			fmt.Fprintf(out, "%s is already an administrator. Nothing was changed.\n", p.Name)
+			return nil
+		}
+		if err := admin.Grant(ctx, d, by, p.Ref, access.Admin, now); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(out, "%s is now an administrator. They sign in by email link and set up an authenticator app the first time.\n", p.Name)
 	return nil
 }
 

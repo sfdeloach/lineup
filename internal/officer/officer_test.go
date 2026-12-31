@@ -302,3 +302,16 @@ func TestEmailStopped(t *testing.T) {
 		t.Errorf("after resume: %+v", got)
 	}
 }
+
+// The form refuses what the database would (email LIKE '_%@_%._%').
+func TestValidEmail(t *testing.T) {
+	for in, want := range map[string]bool{
+		"elder.able@example.org": true, "a@mail.example.test": true, "+a@example.org": true,
+		"elder.able@example": false, "a@.org": false, "a@example.": false, "example.org": false,
+		"Elder Able <elder.able@example.org>": false, "": false,
+	} {
+		if got := officer.ValidEmail(in); got != want {
+			t.Errorf("ValidEmail(%q) = %v", in, got)
+		}
+	}
+}

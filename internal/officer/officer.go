@@ -87,10 +87,15 @@ func (o Officer) Validate() error {
 	return nil
 }
 
-// ValidEmail reports whether s is a bare email address.
+// ValidEmail reports whether s is a bare email address whose domain has
+// a dot in it, as the database also requires.
 func ValidEmail(s string) bool {
 	a, err := mail.ParseAddress(s)
-	return err == nil && a.Address == s && a.Name == ""
+	if err != nil || a.Address != s || a.Name != "" {
+		return false
+	}
+	dot := strings.LastIndexByte(s, '.')
+	return dot > strings.LastIndexByte(s, '@')+1 && dot < len(s)-1
 }
 
 // EmailTaken reports whether err is the database refusing an email

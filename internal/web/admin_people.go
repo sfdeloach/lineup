@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/csv"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,8 +9,8 @@ import (
 	"github.com/sfdeloach/lineup/internal/admin"
 	"github.com/sfdeloach/lineup/internal/flow"
 	"github.com/sfdeloach/lineup/internal/officer"
-	"github.com/sfdeloach/lineup/internal/packet"
 	"github.com/sfdeloach/lineup/internal/person"
+	"github.com/sfdeloach/lineup/internal/sheet"
 	"github.com/sfdeloach/lineup/internal/staff"
 	"github.com/sfdeloach/lineup/internal/unavail"
 )
@@ -314,29 +313,10 @@ func (s *Server) officerCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="officers.csv"`)
-	cw := csv.NewWriter(w)
-	cw.Write([]string{"Name", "Office", "Team", "Active", "Email", "Mobile"})
-	for _, o := range os {
-		active := "yes"
-		if !o.Active {
-			active = "no"
-		}
-		row := []string{o.Name, string(o.Office), o.Team, active, o.Email, displayMobile(o.Mobile)}
-		for i := range row {
-			row[i] = safeCell(row[i])
-		}
-		cw.Write(row)
-	}
-	cw.Flush()
-	if err := cw.Error(); err != nil {
+	if err := sheet.Write(w, os); err != nil {
 		s.log().Error("officer export", "err", err)
 	}
 }
-
-// safeCell stops a spreadsheet reading a cell as a formula: one that
-// starts with = + - @ or a tab or return gets a leading apostrophe.
-// Mobiles are written as "(407) 555-0101", so they never need it.
-func safeCell(v string) string { return packet.SafeCell(v) }
 
 // Staff (OFF-1, OFF-9): name and email only.
 

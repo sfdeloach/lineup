@@ -326,6 +326,55 @@ The database is `lineup.db` in the current directory (git-ignored). Delete
 it to start over. Run `go run ./cmd/lineup help` for commands and the
 `LINEUP_*` settings.
 
+### Loading the real officer list
+
+The real officers are loaded once, on the server, from a spreadsheet
+saved as CSV (OFF-10). The file holds everyone's contact details: never
+put it in this repository, and delete it after the load.
+
+The first row holds the headings, in any order: `Name`, `Office`,
+`Team`, `Active`, `Email`, `Mobile`. `Team`, `Active` and `Mobile` may be
+left out, and any other column is refused.
+
+- `Office` is `TE`, `RE` or `Deacon`; `Team` is `A` or `B`, for deacons
+  only.
+- `Active` is `yes` or `no`; blank means yes.
+- `Mobile` is a 10-digit number in any usual form, or blank.
+- Every officer needs a name and an email address that nobody else has.
+- Save it as "CSV UTF-8". The Officers screen's download has the same
+  columns and loads into a new database, once anyone whose contact
+  details were deleted is taken out.
+
+Do this more than 14 days before the next Communion. `serve` generates
+each lineup 14 days ahead and publishes it 10 days ahead on its own, and
+with no rosters entered, every position in it is open. Drafts can be
+rebuilt from the rosters, but a published lineup can't: you would have to
+fill it by hand on the Lineups screen.
+
+In order:
+
+1. Copy the file to the server, readable only by the `lineup` user
+   (`chmod 600`).
+2. `lineup pause`, so that nobody is emailed until everything is entered.
+   This holds messages only: lineups are still generated and published.
+3. `lineup officers check FILE` lists every problem by line and column
+   and changes nothing. When it finds none, `lineup officers import FILE`
+   loads everyone, or no one if anything is wrong. It is refused once
+   Lineup has any officer.
+4. `lineup admin EMAIL` makes one of them the first administrator, or
+   `lineup admin -name "NAME" EMAIL` adds a staff member as one. He signs
+   in as usual: sign-in emails go out while messages are paused.
+5. Delete the file, and any other copies.
+6. On the admin screens, enter the staff and roles, both base rosters,
+   the home positions, the rotation order (it starts in the file's order)
+   and the day-of lead. Rebuild any draft lineups and check them.
+7. `lineup resume`, or the pause switch on the Settings screen. Messages
+   held since step 2 are sent then, so first check on the Lineups screen
+   that nothing was published with its positions open.
+
+`lineup admin` works at any time, and is the way back in if the only
+administrator can't sign in. Each load and grant is in the audit log.
+
 ### Records and backups
 
 `serve`'s daily sweep deletes what Lineup must not keep, after
