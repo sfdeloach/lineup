@@ -40,6 +40,20 @@ func cli(t *testing.T, args ...string) (int, string) {
 	return code, out.String()
 }
 
+// teamASunday is the first Sunday of an odd month (Team A), at least 20
+// days from now. The commands use the real clock, so a fixed date would
+// pass its deadline one day: offers stop, and then links expire.
+func teamASunday() string {
+	now := time.Now().In(lineup.Zone)
+	for m := 0; ; m++ {
+		d := time.Date(now.Year(), now.Month()+time.Month(m), 1, 12, 0, 0, 0, lineup.Zone)
+		d = d.AddDate(0, 0, (7-int(d.Weekday()))%7)
+		if d.Month()%2 == 1 && d.After(now.AddDate(0, 0, 20)) {
+			return d.Format(lineup.DateLayout)
+		}
+	}
+}
+
 type recorder struct {
 	mu   sync.Mutex
 	msgs []outbox.Message
@@ -96,11 +110,12 @@ func TestEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "lineup.db")
 	seedFile, _ := filepath.Abs("../../testdata/seed.json")
+	day := teamASunday()
 
 	if code, out := cli(t, "seed", "-db", dbPath, "-file", seedFile); code != 0 {
 		t.Fatalf("seed: %s", out)
 	}
-	code, out := cli(t, "generate", "-db", dbPath, "2027-01-03")
+	code, out := cli(t, "generate", "-db", dbPath, day)
 	if code != 0 {
 		t.Fatalf("generate: %s", out)
 	}
@@ -109,7 +124,7 @@ func TestEndToEnd(t *testing.T) {
 			t.Errorf("generate output missing %q:\n%s", want, out)
 		}
 	}
-	if code, out := cli(t, "publish", "-db", dbPath, "2027-01-03"); code != 0 || !strings.Contains(out, "queued 39 emails") {
+	if code, out := cli(t, "publish", "-db", dbPath, day); code != 0 || !strings.Contains(out, "queued 39 emails") {
 		t.Fatalf("publish: %d %s", code, out)
 	}
 
@@ -283,13 +298,14 @@ func TestLogHygiene(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "lineup.db")
 	seedFile, _ := filepath.Abs("../../testdata/seed.json")
+	day := teamASunday()
 	if code, out := cli(t, "seed", "-db", dbPath, "-file", seedFile); code != 0 {
 		t.Fatalf("seed: %s", out)
 	}
-	if code, out := cli(t, "generate", "-db", dbPath, "2027-01-03"); code != 0 {
+	if code, out := cli(t, "generate", "-db", dbPath, day); code != 0 {
 		t.Fatalf("generate: %s", out)
 	}
-	if code, out := cli(t, "publish", "-db", dbPath, "2027-01-03"); code != 0 {
+	if code, out := cli(t, "publish", "-db", dbPath, day); code != 0 {
 		t.Fatalf("publish: %s", out)
 	}
 	d, err := db.OpenMigrated(ctx, dbPath)
